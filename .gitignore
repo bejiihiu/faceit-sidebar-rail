@@ -1,0 +1,23 @@
+node_modules/
+dist/
+build/
+.next/
+out/
+*.zip
+*.crx
+*.pem
+.DS_Store
+Thumbs.db
+.env
+.env.*
+!.env.example
+coverage/
+.vscode/
+.idea/
+*.log
+npm-debug.log*
+playwright-report/
+test-results/
+
+# agent workspace - never commit
+notes/
