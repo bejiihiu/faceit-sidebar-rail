@@ -1,0 +1,10 @@
+{
+  "extensionName": {
+    "message": "FACEIT Sidebar Rail",
+    "description": "Name of the browser extension."
+  },
+  "extensionDescription": {
+    "message": "Keep FACEIT full width and reveal the sidebar from the left edge.",
+    "description": "Short description shown in browser extension listings."
+  }
+}

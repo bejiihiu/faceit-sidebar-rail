@@ -1,0 +1,198 @@
+// Chrome storage is mocked in this test file only; there are no production mocks.
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import {
+  DEFAULT_SETTINGS,
+  HIDE_DELAY_RANGE,
+  SETTINGS_KEY,
+  SETTINGS_VERSION,
+  coerceSettings,
+  getSettings,
+  migrateSettings,
+  onSettingsChanged,
+  updateSettings,
+  type Settings,
+} from "../src/shared/settings";
+
+import { createChromeStorageMock } from "./chrome-storage-mock";
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("coerceSettings", () => {
+  it("returns defaults for missing, malformed, or untrusted values", () => {
+    expect(coerceSettings(undefined)).toEqual(DEFAULT_SETTINGS);
+    expect(coerceSettings(null)).toEqual(DEFAULT_SETTINGS);
+    expect(coerceSettings([])).toEqual(DEFAULT_SETTINGS);
+    expect(coerceSettings("nope")).toEqual(DEFAULT_SETTINGS);
+
+    expect(
+      coerceSettings({
+        enabled: "yes",
+        hint: 1,
+        hideDelay: "not a number",
+        railWidth: 320,
+        extra: "drop me",
+      }),
+    ).toEqual(DEFAULT_SETTINGS);
+  });
+
+  it("keeps valid values, clamps hideDelay, and drops railWidth", () => {
+    expect(
+      coerceSettings({ enabled: false, hint: false, hideDelay: 500 }),
+    ).toEqual({
+      ...DEFAULT_SETTINGS,
+      enabled: false,
+      hint: false,
+      hideDelay: 500,
+    });
+
+    expect(coerceSettings({ hideDelay: -50 }).hideDelay).toBe(
+      HIDE_DELAY_RANGE.min,
+    );
+    expect(coerceSettings({ hideDelay: 5000 }).hideDelay).toBe(
+      HIDE_DELAY_RANGE.max,
+    );
+    expect(coerceSettings({ hideDelay: 500.6 }).hideDelay).toBe(501);
+    expect(coerceSettings({ hideDelay: Number.NaN }).hideDelay).toBe(
+      DEFAULT_SETTINGS.hideDelay,
+    );
+
+    const result = coerceSettings({ railWidth: 300, hint: true });
+    expect(Object.keys(result)).not.toContain("railWidth");
+    expect(JSON.stringify(result)).not.toContain("railWidth");
+  });
+
+  it("never throws on hostile numeric values", () => {
+    const invalidValues = [
+      Symbol("bad"),
+      1n,
+      {},
+      [],
+      "",
+      "   ",
+      null,
+      true,
+      "500px",
+    ];
+    for (const hideDelay of invalidValues) {
+      expect(() => coerceSettings({ hideDelay })).not.toThrow();
+      expect(coerceSettings({ hideDelay }).hideDelay).toBe(
+        DEFAULT_SETTINGS.hideDelay,
+      );
+    }
+  });
+
+  it("accepts numeric strings and always stamps the current schema version", () => {
+    expect(coerceSettings({ hideDelay: "500" }).hideDelay).toBe(500);
+    expect(coerceSettings({ version: 999 }).version).toBe(SETTINGS_VERSION);
+  });
+});
+
+describe("migrateSettings", () => {
+  it("migrates legacy and missing-version payloads through coercion", () => {
+    expect(
+      migrateSettings({
+        version: 0,
+        enabled: false,
+        hideDelay: 1000,
+        railWidth: 320,
+      }),
+    ).toEqual({
+      ...DEFAULT_SETTINGS,
+      enabled: false,
+      hideDelay: 1000,
+    });
+    expect(
+      migrateSettings({ enabled: false, hint: false, hideDelay: 300 }),
+    ).toEqual({
+      ...DEFAULT_SETTINGS,
+      enabled: false,
+      hint: false,
+      hideDelay: 300,
+    });
+    expect(migrateSettings(undefined)).toEqual(DEFAULT_SETTINGS);
+    expect(migrateSettings("legacy garbage")).toEqual(DEFAULT_SETTINGS);
+  });
+
+  it("passes current payloads through with validation", () => {
+    const current: Settings = {
+      ...DEFAULT_SETTINGS,
+      enabled: false,
+      hint: false,
+      hideDelay: 750,
+    };
+    expect(migrateSettings(current)).toEqual(current);
+    expect(migrateSettings({ ...current, hideDelay: 99999 }).hideDelay).toBe(
+      HIDE_DELAY_RANGE.max,
+    );
+  });
+
+  it("leaves room for ordered migration steps without changing the public entry point", () => {
+    // The first schema has no older in-repo release; future versions append `migrations`.
+    expect(
+      migrateSettings({ version: SETTINGS_VERSION + 100, hint: false }).version,
+    ).toBe(SETTINGS_VERSION);
+    expect(
+      migrateSettings({ version: SETTINGS_VERSION + 100, hint: false }).hint,
+    ).toBe(false);
+  });
+});
+
+describe("chrome.storage.sync persistence", () => {
+  it("writes, reads, and merges updates in a round trip", async () => {
+    const mock = createChromeStorageMock();
+    vi.stubGlobal("chrome", mock.chrome);
+
+    expect(await getSettings()).toEqual(DEFAULT_SETTINGS);
+
+    const updated = await updateSettings({
+      enabled: false,
+      hint: false,
+      hideDelay: 450.4,
+    });
+    expect(updated).toEqual({
+      ...DEFAULT_SETTINGS,
+      enabled: false,
+      hint: false,
+      hideDelay: 450,
+    });
+    expect(mock.read(SETTINGS_KEY)).toEqual(updated);
+    expect(await getSettings()).toEqual(updated);
+
+    const merged = await updateSettings({ hint: true });
+    expect(merged).toEqual({ ...updated, hint: true });
+    expect(merged.enabled).toBe(false);
+    expect(merged.hideDelay).toBe(450);
+  });
+
+  it("recovers invalid stored payloads when reading", async () => {
+    const mock = createChromeStorageMock({
+      [SETTINGS_KEY]: { version: 1, hideDelay: 99999, hint: "no" },
+    });
+    vi.stubGlobal("chrome", mock.chrome);
+
+    expect(await getSettings()).toEqual({
+      ...DEFAULT_SETTINGS,
+      hideDelay: HIDE_DELAY_RANGE.max,
+    });
+  });
+
+  it("subscribes only to settings changes in sync storage and unsubscribes", async () => {
+    const mock = createChromeStorageMock();
+    vi.stubGlobal("chrome", mock.chrome);
+
+    const seen: Settings[] = [];
+    const unsubscribe = onSettingsChanged((settings) => seen.push(settings));
+    expect(mock.listenerCount()).toBe(1);
+
+    await mock.chrome.storage.sync.set({
+      [SETTINGS_KEY]: { ...DEFAULT_SETTINGS, hint: false },
+    });
+    expect(seen.at(-1)).toEqual({ ...DEFAULT_SETTINGS, hint: false });
+
+    unsubscribe();
+    expect(mock.listenerCount()).toBe(0);
+  });
+});

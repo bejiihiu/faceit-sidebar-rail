@@ -1,0 +1,68 @@
+/*
+ * Design tokens. One source of truth for the popup and the rail, so the overlay and the settings
+ * window read as the same product.
+ *
+ * Values are plain custom properties on :root, and `@theme inline` maps them into Tailwind's theme.
+ * Anything Tailwind generates therefore references the same variable the plain-CSS consumer uses -
+ * change a value here and both surfaces move.
+ *
+ * Dark, near-black surfaces and a single FACEIT orange accent. No external fonts: the popup loads
+ * from the extension origin and should not need the network.
+ */
+:root {
+  --rail-surface: #131313;
+  --rail-surface-raised: #1b1b1b;
+  --rail-surface-hover: #222222;
+  --rail-border: #2b2b2b;
+  --rail-border-strong: #3a3a3a;
+
+  --rail-text: #ededed;
+  --rail-text-muted: #9d9d9d;
+  --rail-text-inverse: #131313;
+
+  --rail-accent: #ff5b00;
+  --rail-accent-hover: #ff7433;
+  --rail-accent-wash: rgba(255, 91, 0, 0.14);
+
+  --rail-radius-sm: 6px;
+  --rail-radius: 10px;
+  --rail-radius-lg: 14px;
+
+  --rail-width: 224px;
+  --rail-gap: 4px;
+  --rail-duration: 180ms;
+  --rail-ease: cubic-bezier(0.22, 0.61, 0.36, 1);
+
+  /* FACEIT keeps its dialog layer at 999; the rail has to stay under it */
+  --rail-z: 900;
+
+  --rail-font:
+    "Segoe UI", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial,
+    sans-serif;
+  --rail-font-mono: "Cascadia Mono", "Consolas", ui-monospace, monospace;
+}
+
+@theme inline {
+  --color-surface: var(--rail-surface);
+  --color-surface-raised: var(--rail-surface-raised);
+  --color-surface-hover: var(--rail-surface-hover);
+  --color-line: var(--rail-border);
+  --color-line-strong: var(--rail-border-strong);
+
+  --color-ink: var(--rail-text);
+  --color-ink-muted: var(--rail-text-muted);
+  --color-ink-inverse: var(--rail-text-inverse);
+
+  --color-accent: var(--rail-accent);
+  --color-accent-hover: var(--rail-accent-hover);
+  --color-accent-wash: var(--rail-accent-wash);
+
+  --radius-token-sm: var(--rail-radius-sm);
+  --radius-token: var(--rail-radius);
+  --radius-token-lg: var(--rail-radius-lg);
+
+  --font-sans: var(--rail-font);
+  --font-mono: var(--rail-font-mono);
+
+  --ease-rail: var(--rail-ease);
+}

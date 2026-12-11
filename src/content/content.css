@@ -1,0 +1,5 @@
+@media (prefers-reduced-motion: reduce) {
+  [data-faceit-rail="on"] [data-slot="sidebar"] {
+    transition: none;
+  }
+}

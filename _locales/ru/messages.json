@@ -1,0 +1,10 @@
+{
+  "extensionName": {
+    "message": "FACEIT: боковая панель",
+    "description": "Name of the browser extension."
+  },
+  "extensionDescription": {
+    "message": "FACEIT на всю ширину; боковая панель появляется у левого края.",
+    "description": "Short description shown in browser extension listings."
+  }
+}

@@ -1,0 +1,16 @@
+@import "tailwindcss";
+@import "../styles/tokens.css";
+
+:root {
+  color-scheme: dark;
+}
+
+html,
+body,
+#root {
+  min-width: 300px;
+}
+
+body {
+  @apply bg-surface text-ink antialiased;
+}
