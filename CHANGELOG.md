@@ -2,7 +2,13 @@
 
 All notable changes to this project are documented here.
 
-## [Unreleased]
+## [1.2.1] - 2026-12-13
+
+### Changed
+
+- Automation verification release: identical code to 1.2.0, published end to
+  end by the new tag-triggered GitHub Actions workflow (gate build/tests,
+  GitHub Release assets, AMO and Edge API uploads, Pages update manifests).
 
 ### Added
 
