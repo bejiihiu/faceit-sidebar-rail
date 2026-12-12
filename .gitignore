@@ -24,6 +24,5 @@ playwright-report/
 test-results/
 release/
 
-# local agent workspace - never commit
 notes/
 IDEA.md

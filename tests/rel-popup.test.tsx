@@ -556,6 +556,29 @@ describe("storageFailed error + recovery + concurrent patches", () => {
     expect(storedSettings().enabled).toBe(false);
   });
 
+  it("change during pending initial getSettings wins over the stale initial read (mirrors content sawChange)", async () => {
+    let releaseGet: ((value: Record<string, unknown>) => void) | undefined;
+    mock.chrome.storage.sync.get = () =>
+      new Promise((resolve) => { releaseGet = resolve; });
+
+    render(<App locale="en" />);
+    // a newer change lands while the initial read is still pending
+    await mock.chrome.storage.sync.set({
+      [SETTINGS_KEY]: { ...DEFAULT_SETTINGS, enabled: false, hint: false, hideDelay: 500 },
+    });
+    await waitFor(() =>
+      expect(checkbox(messages.en.enabledLabel).checked).toBe(false),
+    );
+
+    // the stale initial read resolves afterwards and must not clobber it
+    releaseGet?.({});
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(checkbox(messages.en.enabledLabel).checked).toBe(false);
+    expect(checkbox(messages.en.hintLabel).checked).toBe(false);
+    expect(spinbutton(messages.en.hideDelayLabel).value).toBe("500");
+  });
+
   it("shows error when updateSettings rejects; keeps prior persisted value; clears on later success", async () => {
     await renderReady();
 

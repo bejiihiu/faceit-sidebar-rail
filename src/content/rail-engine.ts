@@ -8,6 +8,7 @@ import {
 } from "../shared/rail";
 import { clampInt } from "../shared/clamp";
 import { HIDE_DELAY_RANGE, type Settings } from "../shared/settings";
+import { detectLocale, translate } from "../popup/i18n";
 
 /** Extension-owned attributes. Shipped FACEIT attributes are never rewritten. */
 export const RAIL_WRAPPER_ATTR = "data-faceit-rail-wrapper";
@@ -32,6 +33,9 @@ const OPEN_POPUP_SELECTOR = [
 const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
 const CAN_HOVER_QUERY = "(hover: hover) and (pointer: fine)";
 
+// hit area is deliberately close to the visible pill: an 8x56 host around
+// a 4x48 pill, so the invisible strip only overhangs the pill by 2px on
+// each side and 4px top/bottom instead of swallowing a wide edge strip
 const HINT_STYLE = `
 :host {
   position: fixed;
@@ -39,8 +43,8 @@ const HINT_STYLE = `
   left: 0;
   z-index: 989;
   display: block;
-  width: 12px;
-  height: 72px;
+  width: 8px;
+  height: 56px;
   transform: translateY(-50%);
   pointer-events: auto;
 }
@@ -48,10 +52,18 @@ const HINT_STYLE = `
   display: block;
   width: 4px;
   height: 48px;
-  margin: 12px auto;
+  margin: 4px auto;
+  padding: 0;
+  border: 0;
+  appearance: none;
   border-radius: 999px;
   background: var(--rail-accent, #ff5b00);
   box-shadow: 0 0 0 1px var(--rail-accent-wash, rgba(255, 91, 0, 0.14));
+  cursor: pointer;
+}
+.hint:focus-visible {
+  outline: 2px solid var(--rail-accent, #ff5b00);
+  outline-offset: 2px;
 }
 @media (prefers-reduced-motion: reduce) {
   :host { transition: none; }
@@ -119,6 +131,16 @@ function shellHasMain(shell: HTMLElement, wrapper: HTMLElement): boolean {
     if (!wrapper.contains(main)) return true;
   }
   return false;
+}
+
+function findShellMain(
+  shell: HTMLElement,
+  wrapper: HTMLElement,
+): HTMLElement | null {
+  for (const main of shell.querySelectorAll<HTMLElement>("main")) {
+    if (!wrapper.contains(main)) return main;
+  }
+  return null;
 }
 
 function displayMode(el: HTMLElement, win: Window | null): string {
@@ -227,8 +249,11 @@ function popupIsOpen(el: HTMLElement): boolean {
 
   const win = el.ownerDocument.defaultView;
   if (win) {
+    // style is already read here, so these extra rejections are free: an
+    // opacity:0 or pointer-events:none candidate is not visibly open
     const style = win.getComputedStyle(el);
     if (style.display === "none" || style.visibility === "hidden") return false;
+    if (style.opacity === "0" || style.pointerEvents === "none") return false;
   }
 
   return true;
@@ -264,8 +289,17 @@ export function createRailEngine(
   let currentSidebar: HTMLElement | null = null;
   let currentWrapper: HTMLElement | null = null;
   let currentShell: HTMLElement | null = null;
+  let currentMain: HTMLElement | null = null;
   let hintHost: HTMLElement | null = null;
+  let hintButton: HTMLButtonElement | null = null;
   let hintClickAttached = false;
+  // rail opened explicitly via the hint (the touch path, where hover can
+  // never close it again). While set, incidental leave triggers
+  // (blur/focusout/window-exit) must not schedule a close; only an explicit
+  // close - hint toggle, tap outside, Escape - clears it. A real mouse
+  // pointermove leaving the rail clears it too, so desktop hint clicks
+  // keep the normal hover-leave timing.
+  let manualOpen = false;
   let open = false;
   let pointerInside = false;
   let focusInside = false;
@@ -328,6 +362,7 @@ export function createRailEngine(
   }
 
   function renderOpen(): void {
+    hintButton?.setAttribute("aria-expanded", open ? "true" : "false");
     if (!currentWrapper) return;
     setOwnedAttr(currentWrapper, RAIL_OPEN_ATTR, open ? RAIL_ON : RAIL_OFF);
   }
@@ -353,6 +388,7 @@ export function createRailEngine(
   function closeRail(): void {
     cancelClose();
     open = false;
+    manualOpen = false;
     renderOpen();
   }
 
@@ -366,6 +402,8 @@ export function createRailEngine(
     if (!settings.enabled || !open || destroyed) return;
     cancelClose();
 
+    // a hint-opened (touch) rail only closes explicitly - see manualOpen
+    if (manualOpen) return;
     if (isInsideCurrent()) return;
 
     const hideDelay = clampHideDelay(settings.hideDelay);
@@ -391,6 +429,11 @@ export function createRailEngine(
     detachRootRetry();
     applyRootState();
     ensureObserver();
+    // <html> may not have existed when listeners first attached
+    if (listenersAttached && !pointerLeaveTarget) {
+      pointerLeaveTarget = rootDocument.documentElement;
+      pointerLeaveTarget?.addEventListener("pointerleave", onWindowExit);
+    }
     syncParts();
   }
 
@@ -445,9 +488,21 @@ export function createRailEngine(
     currentSidebar = null;
     currentWrapper = null;
     currentShell = null;
+    currentMain = null;
 
     if (wrapper) untagWrapper(wrapper);
     if (shell) untagShell(shell);
+  }
+
+  function hintAriaLabel(): string {
+    // the hint lives on the FACEIT page, so the site language wins; only
+    // fall back to the browser language when the page does not declare one
+    const siteLang = rootDocument.documentElement?.lang ?? "";
+    const navLang =
+      win?.navigator?.language ??
+      rootDocument.defaultView?.navigator?.language ??
+      "";
+    return translate(detectLocale(siteLang || navLang), "hintAriaLabel");
   }
 
   function renderHint(): void {
@@ -473,9 +528,14 @@ export function createRailEngine(
 
     const style = rootDocument.createElement("style");
     style.textContent = HINT_STYLE;
-    const hint = rootDocument.createElement("div");
+    // a real button, not a clickable div: keyboard-focusable, Enter/Space
+    // fire click natively, and assistive tech gets a name + expanded state
+    const hint = rootDocument.createElement("button");
+    hint.type = "button";
     hint.className = "hint";
-    hint.setAttribute("aria-hidden", "true");
+    hint.setAttribute("aria-label", hintAriaLabel());
+    hint.setAttribute("aria-expanded", open ? "true" : "false");
+    hintButton = hint;
     shadow.append(style, hint);
 
     hintHost.addEventListener("click", onHintClick);
@@ -487,15 +547,65 @@ export function createRailEngine(
     if (hintHost && hintClickAttached) hintHost.removeEventListener("click", onHintClick);
     hintHost?.remove();
     hintHost = null;
+    hintButton = null;
     hintClickAttached = false;
   }
 
   function onHintClick(): void {
+    if (!settings.enabled || destroyed) return;
+    // toggle: a touch-opened rail has no hover-leave path, so the hint
+    // itself has to be able to close it again
+    if (open) {
+      closeRail();
+      return;
+    }
+    manualOpen = true;
     openRail();
+    // openRail can bail without parts (no sidebar); don't stay "manual"
+    // for a following focus/hover open in that case
+    if (!open) manualOpen = false;
+  }
+
+  // cheap recheck for mutation batches: the cached refs only need
+  // connection/containment/our-tag checks - no computed-style ancestor
+  // walk and no rect measurement. Any sign of a remount (disconnected,
+  // reparented, main gone, tags stripped) falls through to the full
+  // rediscovery below, which is what the remount tests exercise.
+  function partsUnchanged(): boolean {
+    if (
+      !currentSidebar ||
+      !currentWrapper ||
+      !currentShell ||
+      !currentMain ||
+      !currentSidebar.isConnected ||
+      !currentWrapper.isConnected ||
+      !currentShell.isConnected ||
+      !currentMain.isConnected
+    ) {
+      return false;
+    }
+    return (
+      currentSidebar.parentElement === currentWrapper &&
+      currentShell.contains(currentWrapper) &&
+      currentShell.contains(currentMain) &&
+      !currentWrapper.contains(currentMain) &&
+      currentWrapper.getAttribute(RAIL_WRAPPER_ATTR) === RAIL_ON &&
+      currentWrapper.getAttribute(RAIL_OPEN_ATTR) === (open ? RAIL_ON : RAIL_OFF) &&
+      currentShell.getAttribute(RAIL_SHELL_ATTR) === RAIL_ON
+    );
   }
 
   function syncParts(): RailParts | null {
     if (!settings.enabled || destroyed) return null;
+
+    if (partsUnchanged()) {
+      renderHint();
+      return {
+        sidebar: currentSidebar as HTMLElement,
+        wrapper: currentWrapper as HTMLElement,
+        shell: currentShell as HTMLElement,
+      };
+    }
 
     const parts = findRailParts(rootDocument);
     if (!parts) {
@@ -504,6 +614,7 @@ export function createRailEngine(
       currentSidebar = null;
       currentWrapper = null;
       currentShell = null;
+      currentMain = null;
       if (previousWrapper) untagWrapper(previousWrapper);
       if (previousShell) untagShell(previousShell);
       removeHint();
@@ -516,6 +627,7 @@ export function createRailEngine(
     currentSidebar = parts.sidebar;
     currentWrapper = parts.wrapper;
     currentShell = parts.shell;
+    currentMain = findShellMain(parts.shell, parts.wrapper);
 
     setOwnedAttr(currentWrapper, RAIL_WRAPPER_ATTR, RAIL_ON);
     setOwnedAttr(currentWrapper, RAIL_OPEN_ATTR, open ? RAIL_ON : RAIL_OFF);
@@ -531,10 +643,78 @@ export function createRailEngine(
 
     const atLeftEdge = Number.isFinite(event.clientX) && event.clientX <= EDGE_TRIGGER_PX;
     lastPointerTarget = event.target;
+
+    // fast path: a closed rail with the pointer away from the edge only
+    // needs the cheap parts check - scanning every open popup (selector
+    // query + computed style per candidate) on every mousemove is the
+    // always-on cost this avoids. Over a part still opens, as before;
+    // over an unrelated popup on a closed rail no longer opens it (when
+    // the rail is open the full inside-union check below still applies).
+    if (!open && !atLeftEdge) {
+      pointerInside = eventInside(event, insideRoots(), []);
+      if (pointerInside) openRail();
+      return;
+    }
+
     pointerInside = atLeftEdge || eventInsideUnion(event);
 
     if (pointerInside) openRail();
-    else if (open) scheduleClose();
+    else if (open) {
+      // a real mouse leave ends any hint-opened/manual state, so the
+      // normal hideDelay timing takes over again on desktop
+      manualOpen = false;
+      scheduleClose();
+    }
+  }
+
+  function onPointerDown(event: PointerEvent): void {
+    if (!settings.enabled || destroyed || !open) return;
+    // tap-outside close is for rails hover cannot close: a hint-opened
+    // rail (manualOpen) or a touch-only device where pointermove is
+    // gated off entirely. Mouse hover-opened rails keep their timing.
+    if (!manualOpen && canHover) return;
+    if (eventInsideUnion(event)) {
+      cancelClose();
+      return;
+    }
+    closeRail();
+  }
+
+  function onKeyDown(event: KeyboardEvent): void {
+    if (!settings.enabled || destroyed || !open) return;
+    if (event.key !== "Escape") return;
+    // a FACEIT dialog/menu owns Escape while it is open - closing the
+    // rail underneath it would fight the dialog's own handler
+    if (currentPopups().length > 0) return;
+    // only from inside the rail/sidebar (hint button counts as ours);
+    // Escape elsewhere belongs to the page
+    const roots = [currentSidebar, currentWrapper, hintHost].filter(
+      (el): el is HTMLElement => el !== null,
+    );
+    if (!eventInside(event, roots, []) && !isInsideAny(rootDocument.activeElement)) {
+      return;
+    }
+    closeRail();
+    // do not leave focus on a now-hidden sidebar item; the hint stays
+    // visible, so only blur focus that was inside sidebar/wrapper
+    const active = rootDocument.activeElement;
+    const sidebarRoots = [currentSidebar, currentWrapper].filter(
+      (el): el is HTMLElement => el !== null,
+    );
+    if (active instanceof HTMLElement && isInsideTarget(active, sidebarRoots, [])) {
+      active.blur();
+    }
+  }
+
+  function onWindowExit(): void {
+    if (!settings.enabled || destroyed || !open) return;
+    // pointer/focus state below describes a pointer that has left the
+    // window - clear the pointer half first, otherwise scheduleClose's
+    // inside-current recheck would see the stale inside target and
+    // refuse to ever close. Focus inside still counts as inside.
+    pointerInside = false;
+    lastPointerTarget = null;
+    scheduleClose();
   }
 
   function onFocusIn(event: FocusEvent): void {
@@ -592,13 +772,25 @@ export function createRailEngine(
     canHover = canHoverMedia?.matches ?? true;
   }
 
+  let pointerLeaveTarget: HTMLElement | null = null;
+
   function attachListeners(): void {
     if (listenersAttached || !win) return;
 
     rootDocument.addEventListener("pointermove", onPointerMove);
+    rootDocument.addEventListener("pointerdown", onPointerDown);
+    rootDocument.addEventListener("keydown", onKeyDown);
     rootDocument.addEventListener("focusin", onFocusIn);
     rootDocument.addEventListener("focusout", onFocusOut);
     rootDocument.addEventListener("DOMContentLoaded", onDomContentLoaded);
+    // pointerleave on <html> is the "pointer left the window" signal
+    // (it does not bubble from descendants), document covers events
+    // targeted at the document itself, window blur covers moving focus
+    // to browser chrome - scheduleClose dedupes repeat delivery
+    rootDocument.addEventListener("pointerleave", onWindowExit);
+    pointerLeaveTarget = rootDocument.documentElement;
+    pointerLeaveTarget?.addEventListener("pointerleave", onWindowExit);
+    win.addEventListener("blur", onWindowExit);
     win.addEventListener("load", onWindowLoad);
     listenersAttached = true;
 
@@ -617,9 +809,15 @@ export function createRailEngine(
     if (!listenersAttached) return;
 
     rootDocument.removeEventListener("pointermove", onPointerMove);
+    rootDocument.removeEventListener("pointerdown", onPointerDown);
+    rootDocument.removeEventListener("keydown", onKeyDown);
     rootDocument.removeEventListener("focusin", onFocusIn);
     rootDocument.removeEventListener("focusout", onFocusOut);
     rootDocument.removeEventListener("DOMContentLoaded", onDomContentLoaded);
+    rootDocument.removeEventListener("pointerleave", onWindowExit);
+    pointerLeaveTarget?.removeEventListener("pointerleave", onWindowExit);
+    pointerLeaveTarget = null;
+    win?.removeEventListener("blur", onWindowExit);
     win?.removeEventListener("load", onWindowLoad);
 
     observer?.disconnect();
@@ -637,6 +835,7 @@ export function createRailEngine(
   function disable(): void {
     cancelClose();
     open = false;
+    manualOpen = false;
     pointerInside = false;
     focusInside = false;
     lastPointerTarget = null;
@@ -673,6 +872,7 @@ export function createRailEngine(
       if (destroyed) return;
       cancelClose();
       open = false;
+      manualOpen = false;
       pointerInside = false;
       focusInside = false;
       lastPointerTarget = null;

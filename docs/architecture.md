@@ -93,8 +93,13 @@ to `createRailEngine` in `src/content/rail-engine.ts`. The engine sets `data-fac
 from `enabled`, `data-faceit-rail-hint="on|off"` from `hint`, and `--faceit-rail-width` (measured
 from the real sidebar when available, fallback `224px`). It discovers
 `aside[data-slot="sidebar"]` -> parent wrapper -> first grid/flex ancestor containing `main`,
-tags wrapper/shell with extension-owned attributes, and on `/store` (no sidebar) stays a silent
-no-op. If `<html>` does not exist yet when settings land, a one-shot `DOMContentLoaded` retry
+tags wrapper/shell with extension-owned attributes, and on `/store` (no sidebar) never tags
+anything or shows a hint. Precision on "no-op" there: while `enabled`, the engine's listeners
+and `MutationObserver` are still attached (that is how a late-mounted sidebar gets picked up),
+but each mutation batch then costs one `aside` query that finds nothing, and pointer moves away
+from the left edge return before any popup scan - so the cost on sidebar-less pages is the
+observer plus those cheap checks, not layout work. When disabled, no listeners or observer are
+attached at all. If `<html>` does not exist yet when settings land, a one-shot `DOMContentLoaded` retry
 applies the owed root state exactly once (MV3 `document_start` normally guarantees
 `documentElement`, but the engine does not depend on it).
 
@@ -109,7 +114,8 @@ below FACEIT's 999 dialog layer) and kills transitions under `prefers-reduced-mo
 selectors:** `aside[data-slot="sidebar"]`, `sidebar-header`, `sidebar-content`, `sidebar-footer`, and
 structural relations; wrapper = `aside.parentElement`; shell contains `main`. The engine collapses
 the app-shell grid's first track to `0` without removing DOM (CSS gated on
-`html[data-faceit-rail="on"]`). `/store` may have no sidebar and is a silent no-op. Portaled
+`html[data-faceit-rail="on"]`). `/store` may have no sidebar: no tags and no hint appear (see the
+cheap-path note above for what still runs). Portaled
 `[role="dialog"]` panels can sit outside `aside`; auto-close treats pointers/focus inside open
 relevant portals as inside. FACEIT dialog layer z-index is 999.
 

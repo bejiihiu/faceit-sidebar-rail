@@ -15,7 +15,8 @@ html[data-faceit-rail="on"] [data-faceit-rail-wrapper="on"] {
   right: auto;
   bottom: 0;
   left: 0;
-  z-index: 990;
+  /* mirrors --rail-z in src/styles/tokens.css; content CSS cannot load tokens */
+  z-index: var(--rail-z, 990);
   box-sizing: border-box;
   width: var(--faceit-rail-width, 224px);
   max-width: none;

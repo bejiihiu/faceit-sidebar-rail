@@ -228,6 +228,18 @@ describe("emitted MV3 manifest", () => {
     const action = isRecord(manifest.action) ? manifest.action : {};
     expect(action.default_popup).toBe("popup.html");
     expectSafeRelative(action.default_popup, "action.default_popup");
+    expect(action.default_title).toBe("__MSG_extensionName__");
+    expect(isRecord(action.default_icon)).toBe(true);
+    const actionIcons = isRecord(action.default_icon) ? action.default_icon : {};
+    expect(Object.keys(actionIcons).sort()).toEqual(["128", "16", "32", "48"].sort());
+    for (const size of [16, 32, 48, 128]) {
+      const reference = actionIcons[String(size)];
+      const safe = expectSafeRelative(reference, `action.default_icon.${size}`);
+      expect(safe).toBe(icons[String(size)]);
+      const info = pngInfo(resolve(dist, safe));
+      expect(info.width, `action.default_icon.${size}.width`).toBe(size);
+      expect(info.height, `action.default_icon.${size}.height`).toBe(size);
+    }
 
     const emitted = listFiles(dist).map((f) => relativePosix(dist, f));
     expect(emitted.some((name) => name.endsWith(".map"))).toBe(false);

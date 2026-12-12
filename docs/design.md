@@ -19,8 +19,10 @@ is `#ff5b00`, hover `#ff7433`, wash `rgba(255, 91, 0, 0.14)`, and errors use `#f
 
 Tailwind v4 `@theme inline` maps semantic tokens including `surface`, `surface-raised`,
 `surface-hover`, `line`, `line-strong`, `ink`, `ink-muted`, `ink-inverse`, `accent`, `accent-hover`,
-`accent-wash`, `danger`, radii, `font-sans`, `font-mono`, and `ease-rail`. Content reads the same
-`--rail-*` custom properties. The revealed rail width travels as `--faceit-rail-width`, measured
+`accent-wash`, `danger`, radii, `font-sans`, `font-mono`, and `ease-rail`. Content CSS cannot
+load `tokens.css` (a separate Tailwind-free file), so it mirrors token values
+as `var(--rail-*, fallback)` fallbacks - e.g. the wrapper z-index mirrors `--rail-z: 990`. The
+revealed rail width travels as `--faceit-rail-width`, measured
 from the real sidebar by the engine with a `224px` fallback.
 
 ## Popup
@@ -97,9 +99,13 @@ Content CSS contains no Tailwind output. The shipped rail stylesheet is gated on
 `data-faceit-rail-wrapper` / `data-faceit-rail-open` attributes: the shell grid collapses its
 first track to `0` so `main` keeps full width, and the wrapper becomes a fixed off-canvas overlay
 (`translateX(-100%)` closed, `translateX(0)` open, `width: var(--faceit-rail-width, 224px)`,
-z-index 990, below FACEIT's dialog layer `999`). Root `data-faceit-rail="off"` (or removing the
-tags on disable) returns FACEIT to its shipped layout. The hint is a shadow-DOM host (z-index
-989) rendered only when enabled + hint + sidebar exist, and removed otherwise. The sidebar
+z-index 990 via `var(--rail-z, 990)`, below FACEIT's dialog layer `999`). Root
+`data-faceit-rail="off"` returns FACEIT to its shipped layout; disabling also untags the
+wrapper/shell while the root attributes and width variable stay on `<html>` set to off/width.
+The hint is a shadow-DOM host (z-index 989, 8x56 hit area around a 4x48 pill) containing a real
+`<button>` with a localized aria-label and `aria-expanded`, rendered only when enabled + hint +
+sidebar exist, and removed otherwise; clicking it toggles the rail, which is the touch close path.
+The sidebar
 element itself always stays in the DOM; only extension-owned attributes are rewritten, and the
 engine restores their original values on teardown.
 

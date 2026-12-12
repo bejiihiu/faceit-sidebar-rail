@@ -2,6 +2,23 @@
 
 All notable changes to this project are documented here.
 
+## [Unreleased]
+
+### Fixed
+
+- Touch-opened rail now closes: the edge hint toggles open/closed, tapping outside a
+  hint-opened (or touch-only) rail closes it, and Escape closes it from inside the
+  rail/sidebar while a FACEIT dialog is open owns Escape. Leaving the window
+  (`pointerleave` / window blur) now schedules the normal hide-delay close.
+- Cheaper idle paths: mutation batches with unchanged sidebar/wrapper/shell refs skip the
+  computed-style walk and width re-measure, and a closed rail ignores pointer moves away
+  from the left edge without scanning open popups.
+- Popup initial load no longer clobbers a settings change that arrived while the first
+  `getSettings()` was pending (same guard the content script already had).
+- The edge hint is now a real keyboard-focusable `<button>` with a localized aria-label
+  and `aria-expanded`, in a hit area close to the visible pill.
+- Toolbar action now ships `default_icon` and a localized `default_title`.
+
 ## [1.0.0] - 2026-12-12
 
 ### Added
@@ -18,8 +35,10 @@ All notable changes to this project are documented here.
 - Shared single-source integer clamp (`src/shared/clamp.ts`) used by settings coercion, the popup
   number field, and the rail engine.
 - Reliability hardening: `coerceSettings`/`migrateSettings` never throw on hostile inputs
-  (including throwing/revoked proxies); `updateSettings` serializes read-modify-write so
-  concurrent disjoint patches merge; `detectLocale` tolerates missing/non-string values;
+  (including throwing/revoked proxies); `updateSettings` serializes read-modify-write within a
+  single extension context (an in-process promise-chain mutex) so concurrent disjoint patches
+  from that context merge, while writers in separate contexts can still race last-writer-wins;
+  `detectLocale` tolerates missing/non-string values;
   content init subscribes before reading and ignores stale initial reads; popup renders safely
   without `chrome.runtime` (guarded version + relative icon fallback).
 

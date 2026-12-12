@@ -18,6 +18,21 @@ function sourceFor(fileName: string): string {
   return readFileSync(resolve(popupDir, fileName), "utf8");
 }
 
+function railEngineSource(): string {
+  return readFileSync(
+    resolve(testDir, "..", "src", "content", "rail-engine.ts"),
+    "utf8",
+  );
+}
+
+function translateReferences(source: string): string[] {
+  return [
+    ...source.matchAll(
+      /\btranslate\([^;]*?"([A-Za-z][A-Za-z0-9]*)"/g,
+    ),
+  ].flatMap((match) => (match[1] ? [match[1]] : []));
+}
+
 describe("popup i18n", () => {
   const keys = Object.keys(messages.en) as MessageKey[];
 
@@ -57,10 +72,12 @@ describe("popup i18n", () => {
       sourceFor("App.tsx"),
       sourceFor("main.tsx"),
       sourceFor("i18n.ts"),
+      railEngineSource(),
     ].join("\n");
     const references = [
       ...sources.matchAll(/\bt\("([A-Za-z][A-Za-z0-9]*)"\)/g),
     ].flatMap((match) => (match[1] ? [match[1]] : []));
+    references.push(...translateReferences(railEngineSource()));
 
     for (const key of references) expect(keys).toContain(key);
   });
@@ -70,6 +87,9 @@ describe("popup i18n", () => {
     const references = [
       ...appSource.matchAll(/\bt\("([A-Za-z][A-Za-z0-9]*)"\)/g),
     ].flatMap((match) => (match[1] ? [match[1]] : []));
+    // keys consumed outside the popup (the rail hint label lives in the
+    // content script) count as used when the engine translates them
+    references.push(...translateReferences(railEngineSource()));
 
     for (const key of keys) expect(references, key).toContain(key);
   });

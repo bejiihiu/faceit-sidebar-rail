@@ -1,10 +1,11 @@
 /*
- * Design tokens. One source of truth for the popup and the rail, so the overlay and the settings
- * window read as the same product.
+ * Design tokens (tokens.css) for the popup: plain custom properties on :root, mapped into Tailwind's theme
+ * via `@theme inline` below, so anything Tailwind generates references the same variable.
  *
- * Values are plain custom properties on :root, and `@theme inline` maps them into Tailwind's theme.
- * Anything Tailwind generates therefore references the same variable the plain-CSS consumer uses -
- * change a value here and both surfaces move.
+ * Honest limit: the content stylesheet cannot load this file or Tailwind (it is a separate,
+ * Tailwind-free CSS file injected into FACEIT), so the rail mirrors these values as fallbacks
+ * in content.css - e.g. `var(--rail-z, 990)`. Change a value here and the popup moves; the
+ * content fallbacks have to be updated by hand to match.
  *
  * Dark, near-black surfaces and a single FACEIT orange accent. No external fonts: the popup loads
  * from the extension origin and should not need the network.
@@ -29,13 +30,12 @@
   --rail-radius: 10px;
   --rail-radius-lg: 14px;
 
-  --rail-width: 224px;
-  --rail-gap: 4px;
   --rail-duration: 180ms;
   --rail-ease: cubic-bezier(0.22, 0.61, 0.36, 1);
 
-  /* FACEIT keeps its dialog layer at 999; the rail has to stay under it */
-  --rail-z: 900;
+  /* FACEIT keeps its dialog layer at 999; the rail wrapper sits at 990 under it,
+     and the hint host at 989 just below the wrapper (content.css mirrors 990) */
+  --rail-z: 990;
 
   --rail-font:
     "Segoe UI", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial,

@@ -97,6 +97,57 @@ function focusOut(target: EventTarget, relatedTarget: EventTarget | null): Event
   return event;
 }
 
+function pointerDown(
+  target: EventTarget,
+  clientX = 0,
+  options: PointerOptions = {},
+): Event {
+  const event = new Event("pointerdown", { bubbles: true, cancelable: true });
+  Object.assign(event, {
+    clientX,
+    clientY: options.clientY ?? 100,
+    pointerType: options.pointerType ?? "mouse",
+  });
+  target.dispatchEvent(event);
+  return event;
+}
+
+function keyDown(target: EventTarget, key: string): KeyboardEvent {
+  const event = new KeyboardEvent("keydown", {
+    key,
+    bubbles: true,
+    cancelable: true,
+  });
+  target.dispatchEvent(event);
+  return event;
+}
+
+function mockCanHover(matches: boolean): () => void {
+  const original = window.matchMedia?.bind(window) ?? null;
+  window.matchMedia = (query: string): MediaQueryList => ({
+    media: query,
+    matches: query === CAN_HOVER_QUERY ? matches : false,
+    onchange: null,
+    addEventListener(): void {},
+    removeEventListener(): void {},
+    addListener(): void {},
+    removeListener(): void {},
+    dispatchEvent(): boolean {
+      return true;
+    },
+  });
+  return () => {
+    if (original) window.matchMedia = original;
+    else Reflect.deleteProperty(window, "matchMedia");
+  };
+}
+
+function clickHint(host: HTMLElement | null): void {
+  host?.dispatchEvent(
+    new MouseEvent("click", { bubbles: true, composed: true }),
+  );
+}
+
 function mount(
   patch: Partial<Settings> = {},
   rootDocument: Document = document,
@@ -624,5 +675,280 @@ describe("prefers-reduced-motion", () => {
       if (originalMatchMedia) window.matchMedia = originalMatchMedia;
       else Reflect.deleteProperty(window, "matchMedia");
     }
+  });
+});
+
+describe("touch close paths (hint toggle + tap outside)", () => {
+  it("touch: hint click opens, second click closes, tap outside closes, tap inside keeps open", () => {
+    const restore = mockCanHover(false);
+    try {
+      const fixture = appendFixture();
+      const engine = mount({ enabled: true, hint: true, hideDelay: 250 });
+      const host = hintHost();
+      expect(host).not.toBeNull();
+
+      clickHint(host);
+      expect(engine.isOpen()).toBe(true);
+
+      clickHint(host);
+      expect(engine.isOpen()).toBe(false);
+
+      clickHint(host);
+      expect(engine.isOpen()).toBe(true);
+
+      pointerDown(fixture.aside, 20, { pointerType: "touch" });
+      expect(engine.isOpen()).toBe(true);
+
+      pointerDown(fixture.main, 600, { pointerType: "touch" });
+      expect(engine.isOpen()).toBe(false);
+
+      engine.destroy();
+    } finally {
+      restore();
+    }
+  });
+
+  it("mouse: hint-opened rail still closes on pointer leaving after hideDelay", () => {
+    const fixture = appendFixture();
+    const engine = mount({ enabled: true, hint: true, hideDelay: 250 });
+
+    clickHint(hintHost());
+    expect(engine.isOpen()).toBe(true);
+
+    pointerMove(fixture.main, 600);
+    expect(engine.isOpen()).toBe(true);
+    vi.advanceTimersByTime(250);
+    expect(engine.isOpen()).toBe(false);
+    engine.destroy();
+  });
+
+  it("mouse: pointerdown outside a hover-opened (non-manual) rail does not slam it shut early", () => {
+    const fixture = appendFixture();
+    const engine = mount({ enabled: true, hint: false, hideDelay: 250 });
+
+    pointerMove(fixture.aside, 20);
+    expect(engine.isOpen()).toBe(true);
+
+    pointerDown(fixture.main, 600);
+    // mouse leave path owns timing; pointerdown alone must not close early
+    expect(engine.isOpen()).toBe(true);
+    pointerMove(fixture.main, 600);
+    vi.advanceTimersByTime(250);
+    expect(engine.isOpen()).toBe(false);
+    engine.destroy();
+  });
+});
+
+describe("window exit closes the rail", () => {
+  it("pointerleave on documentElement schedules close after hideDelay", () => {
+    const fixture = appendFixture();
+    const engine = mount({ enabled: true, hideDelay: 250 });
+
+    pointerMove(fixture.aside, 20);
+    expect(engine.isOpen()).toBe(true);
+
+    document.documentElement.dispatchEvent(new Event("pointerleave"));
+    vi.advanceTimersByTime(249);
+    expect(engine.isOpen()).toBe(true);
+    vi.advanceTimersByTime(1);
+    expect(engine.isOpen()).toBe(false);
+    engine.destroy();
+  });
+
+  it("pointerleave on document schedules close; re-entry cancels it", () => {
+    const fixture = appendFixture();
+    const engine = mount({ enabled: true, hideDelay: 250 });
+
+    pointerMove(fixture.aside, 20);
+    document.dispatchEvent(new Event("pointerleave"));
+    vi.advanceTimersByTime(100);
+    pointerMove(fixture.aside, 20);
+    vi.advanceTimersByTime(1000);
+    expect(engine.isOpen()).toBe(true);
+    engine.destroy();
+  });
+
+  it("window blur schedules close; re-entry cancels it", () => {
+    const fixture = appendFixture();
+    const engine = mount({ enabled: true, hideDelay: 250 });
+
+    pointerMove(fixture.aside, 20);
+    expect(engine.isOpen()).toBe(true);
+
+    window.dispatchEvent(new Event("blur"));
+    vi.advanceTimersByTime(100);
+    pointerMove(fixture.aside, 20);
+    vi.advanceTimersByTime(1000);
+    expect(engine.isOpen()).toBe(true);
+
+    window.dispatchEvent(new Event("blur"));
+    vi.advanceTimersByTime(250);
+    expect(engine.isOpen()).toBe(false);
+    engine.destroy();
+  });
+});
+
+describe("Escape closes the rail only from inside, never over a FACEIT dialog", () => {
+  it("Escape with focus inside the sidebar closes and blurs focus out of the hidden rail", () => {
+    const fixture = appendFixture();
+    const engine = mount({ enabled: true });
+
+    fixture.button.focus();
+    focusIn(fixture.button);
+    expect(engine.isOpen()).toBe(true);
+
+    const event = keyDown(fixture.button, "Escape");
+    expect(event.defaultPrevented).toBe(false);
+    expect(engine.isOpen()).toBe(false);
+    expect(document.activeElement).toBe(document.body);
+    engine.destroy();
+  });
+
+  it("Escape does nothing while a portaled dialog is open; closes once the dialog is gone", () => {
+    const fixture = appendFixture();
+    const popup = openPopup();
+    const engine = mount({ enabled: true });
+
+    fixture.button.focus();
+    focusIn(fixture.button);
+    expect(engine.isOpen()).toBe(true);
+
+    keyDown(fixture.button, "Escape");
+    expect(engine.isOpen()).toBe(true);
+
+    popup.remove();
+    keyDown(fixture.button, "Escape");
+    expect(engine.isOpen()).toBe(false);
+    engine.destroy();
+  });
+
+  it("Escape with focus outside the rail leaves a hover-opened rail alone", () => {
+    const fixture = appendFixture();
+    const engine = mount({ enabled: true });
+
+    pointerMove(fixture.aside, 20);
+    expect(engine.isOpen()).toBe(true);
+
+    fixture.main.focus();
+    keyDown(fixture.main, "Escape");
+    expect(engine.isOpen()).toBe(true);
+    engine.destroy();
+  });
+});
+
+describe("hint is a real button", () => {
+  it("renders a focusable button with a localized aria-label and aria-expanded tracking open state", () => {
+    appendFixture();
+    const engine = mount({ enabled: true, hint: true });
+    const host = hintHost();
+    const button = host?.shadowRoot?.querySelector("button.hint");
+
+    expect(button).not.toBeNull();
+    expect(button?.getAttribute("type")).toBe("button");
+    expect(button?.getAttribute("aria-label")).toBe("Open FACEIT sidebar");
+    expect((button as HTMLButtonElement | null)?.tabIndex).toBe(0);
+    expect(button?.getAttribute("aria-expanded")).toBe("false");
+
+    button?.dispatchEvent(
+      new MouseEvent("click", { bubbles: true, composed: true }),
+    );
+    expect(engine.isOpen()).toBe(true);
+    expect(button?.getAttribute("aria-expanded")).toBe("true");
+
+    button?.dispatchEvent(
+      new MouseEvent("click", { bubbles: true, composed: true }),
+    );
+    expect(engine.isOpen()).toBe(false);
+    expect(button?.getAttribute("aria-expanded")).toBe("false");
+    engine.destroy();
+  });
+
+  it("hint aria-label follows the site language (ru lang attr wins)", () => {
+    appendFixture();
+    document.documentElement.lang = "ru";
+    try {
+      const engine = mount({ enabled: true, hint: true });
+      const button = hintHost()?.shadowRoot?.querySelector("button.hint");
+      expect(button?.getAttribute("aria-label")).toBe(
+        "Открыть боковую панель FACEIT",
+      );
+      engine.destroy();
+    } finally {
+      document.documentElement.lang = "";
+    }
+  });
+});
+
+describe("cheap paths (perf counts)", () => {
+  it("unrelated mutation batch does not re-measure width or walk computed styles", async () => {
+    vi.useRealTimers();
+    const fixture = appendFixture();
+    const engine = mount({ enabled: true, hint: true });
+
+    const computed = vi.spyOn(window, "getComputedStyle");
+    const rect = vi.spyOn(fixture.aside, "getBoundingClientRect");
+    computed.mockClear();
+    rect.mockClear();
+
+    const stray = document.createElement("div");
+    stray.textContent = "unrelated";
+    fixture.main.append(stray);
+    // MutationObserver callbacks are microtasks; a macrotask flush proves
+    // the batch ran before we read the counts
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(computed.mock.calls.length).toBe(0);
+    expect(rect.mock.calls.length).toBe(0);
+    expect(fixture.wrapper.getAttribute(RAIL_WRAPPER_ATTR)).toBe(RAIL_ON);
+    expect(fixture.shell.getAttribute(RAIL_SHELL_ATTR)).toBe(RAIL_ON);
+    engine.destroy();
+  });
+
+  it("closed pointermove away from the edge skips the open-popup scan entirely", () => {
+    const fixture = appendFixture();
+    openPopup();
+    const engine = mount({ enabled: true });
+
+    const computed = vi.spyOn(window, "getComputedStyle");
+    const rect = vi.spyOn(fixture.aside, "getBoundingClientRect");
+    computed.mockClear();
+    rect.mockClear();
+
+    pointerMove(fixture.main, 600);
+    expect(engine.isOpen()).toBe(false);
+    expect(computed.mock.calls.length).toBe(0);
+    expect(rect.mock.calls.length).toBe(0);
+    engine.destroy();
+  });
+
+  it("no-sidebar page: pointermove away from the edge does no computed-style work", () => {
+    const other = document.createElement("main");
+    document.body.append(other);
+    const engine = mount({ enabled: true, hint: true });
+
+    const computed = vi.spyOn(window, "getComputedStyle");
+    computed.mockClear();
+
+    pointerMove(other, 600);
+    expect(engine.isOpen()).toBe(false);
+    expect(computed.mock.calls.length).toBe(0);
+    engine.destroy();
+  });
+});
+
+describe("popupIsOpen honesty (m8)", () => {
+  it("excludes opacity:0 and pointer-events:none candidates, keeps a normal dialog", () => {
+    const normal = openPopup();
+
+    const invisible = openPopup();
+    invisible.style.opacity = "0";
+
+    const noPointer = openPopup();
+    noPointer.style.pointerEvents = "none";
+
+    const popups = getOpenPopups(document);
+    expect(popups).toContain(normal);
+    expect(popups).not.toContain(invisible);
+    expect(popups).not.toContain(noPointer);
   });
 });

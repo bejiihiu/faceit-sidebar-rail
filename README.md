@@ -45,8 +45,11 @@ npm run package
 
 The content script discovers the sidebar via `aside[data-slot="sidebar"]`, tags its wrapper/shell
 with extension-owned attributes, and rewrites the app-shell grid so content keeps the full width
-while the sidebar sits off-canvas until hovered/focused. It removes its tags, hint, and listeners
-when disabled and restores the shipped layout. The shared contract lives in `src/shared/rail.ts`.
+while the sidebar sits off-canvas until hovered/focused. When disabled it untags the wrapper/shell
+(restoring their original attribute values), removes the hint and listeners, and sets the root
+attributes to `off` - the root attributes and width variable themselves stay on `<html>`, set to
+off/width, which is what returns FACEIT to its shipped layout. The shared contract lives in
+`src/shared/rail.ts`.
 
 ## Settings
 

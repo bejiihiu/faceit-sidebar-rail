@@ -103,10 +103,18 @@ describe("popup i18n", () => {
   });
 
   it("has a translation for every referenced key; no unused keys; referenced + defined keys in sync", () => {
-    const sources = [sourceFor("App.tsx"), sourceFor("main.tsx"), sourceFor("i18n.ts")].join("\n");
+    const railEngine = readFileSync(
+      resolve(repoRoot, "src", "content", "rail-engine.ts"),
+      "utf8",
+    );
+    const sources = [sourceFor("App.tsx"), sourceFor("main.tsx"), sourceFor("i18n.ts"), railEngine].join("\n");
     const references = [
       ...sources.matchAll(/\bt\("([A-Za-z][A-Za-z0-9]*)"\)/g),
     ].flatMap((match) => (match[1] ? [match[1]] : []));
+    const railReferences = [
+      ...railEngine.matchAll(/\btranslate\([^;]*?"([A-Za-z][A-Za-z0-9]*)"/g),
+    ].flatMap((match) => (match[1] ? [match[1]] : []));
+    references.push(...railReferences);
 
     for (const key of references) expect(keys).toContain(key);
 
@@ -114,6 +122,8 @@ describe("popup i18n", () => {
     const appReferences = [
       ...appSource.matchAll(/\bt\("([A-Za-z][A-Za-z0-9]*)"\)/g),
     ].flatMap((match) => (match[1] ? [match[1]] : []));
+    // keys consumed by the content-script hint count as used too
+    appReferences.push(...railReferences);
     for (const key of keys) expect(appReferences, key).toContain(key);
   });
 

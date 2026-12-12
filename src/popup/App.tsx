@@ -44,19 +44,23 @@ export function App({ locale }: AppProps): React.JSX.Element {
 
   useEffect(() => {
     let active = true;
-
-    void getSettings()
-      .then((loaded) => {
-        if (active) applyLoadedSettings(loaded);
-      })
-      .catch(() => {
-        if (active) setStorageFailed(true);
-      });
+    // same guard as the content script: a change that arrives while the
+    // initial read is pending is newer than whatever that read returns
+    let sawChange = false;
 
     const unsubscribe = onSettingsChanged((changed) => {
+      sawChange = true;
       applyLoadedSettings(changed);
       setStorageFailed(false);
     });
+
+    void getSettings()
+      .then((loaded) => {
+        if (active && !sawChange) applyLoadedSettings(loaded);
+      })
+      .catch(() => {
+        if (active && !sawChange) setStorageFailed(true);
+      });
 
     return () => {
       active = false;
