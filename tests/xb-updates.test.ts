@@ -328,8 +328,23 @@ describe("generated update manifests (temp dir)", () => {
   });
 });
 
+// CI regenerates these manifests after a tag and bot-commits them to main,
+// so at any release tag the committed copies may still name the PREVIOUS
+// version (that is exactly what browsers should keep polling until the new
+// release assets exist). Assert integrity + self-consistency of the
+// committed version, and that it never exceeds the package version.
+function compareVersions(a: string, b: string): number {
+  const pa = a.split(".").map((n) => Number.parseInt(n, 10) || 0);
+  const pb = b.split(".").map((n) => Number.parseInt(n, 10) || 0);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const d = (pa[i] ?? 0) - (pb[i] ?? 0);
+    if (d !== 0) return d;
+  }
+  return 0;
+}
+
 describe("committed updates/ (served by GitHub Pages)", () => {
-  it("firefox update.json is committed, current-version, and points at the release xpi", () => {
+  it("firefox update.json is committed, self-consistent, and not ahead of the package version", () => {
     const path = resolve(repoRoot, "updates", "firefox", "update.json");
     expect(existsSync(path)).toBe(true);
     const doc = readJson(path);
@@ -337,21 +352,26 @@ describe("committed updates/ (served by GitHub Pages)", () => {
     const entry = addons[GECKO_ID] as { updates: Array<Record<string, unknown>> } | undefined;
     expect(entry).toBeTruthy();
     const update = entry?.updates[0];
-    expect(update?.version).toBe(VERSION);
+    const committed = String(update?.version ?? "");
+    expect(committed).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(compareVersions(committed, VERSION)).toBeLessThanOrEqual(0);
     expect(update?.update_link).toBe(
-      `https://github.com/${REPO}/releases/download/v${VERSION}/faceit-sidebar-rail-${VERSION}-firefox-selfhosted.xpi`,
+      `https://github.com/${REPO}/releases/download/v${committed}/faceit-sidebar-rail-${committed}-firefox-selfhosted.xpi`,
     );
     expect(update?.applications).toEqual({ gecko: { strict_min_version: "140.0" } });
   });
 
-  it("chrome updates.xml is committed, current-version, appid/hash shaped (key-specific values are not pinned here)", () => {
+  it("chrome updates.xml is committed, self-consistent, appid/hash shaped (key-specific values are not pinned here)", () => {
     const path = resolve(repoRoot, "updates", "chrome", "updates.xml");
     expect(existsSync(path)).toBe(true);
     const xml = readFileSync(path, "utf8");
+    const versionMatch = /version="(\d+\.\d+\.\d+)"/.exec(xml);
+    expect(versionMatch).toBeTruthy();
+    const committed = versionMatch?.[1] ?? "";
+    expect(compareVersions(committed, VERSION)).toBeLessThanOrEqual(0);
     expect(xml).toContain(
-      `codebase="https://github.com/${REPO}/releases/download/v${VERSION}/faceit-sidebar-rail-${VERSION}-chrome.crx"`,
+      `codebase="https://github.com/${REPO}/releases/download/v${committed}/faceit-sidebar-rail-${committed}-chrome.crx"`,
     );
-    expect(xml).toContain(`version="${VERSION}"`);
     expect(xml).toMatch(/appid="[a-p]{32}"/);
     expect(xml).toMatch(/hash_sha256="[0-9a-f]{64}"/);
     expect(xml).toMatch(/codehash="[0-9a-f]{64}"/);
