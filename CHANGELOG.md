@@ -4,6 +4,16 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-12
+
+### Fixed
+
+- Popup at narrow widths (pinned/resized panel): setting rows stack vertically
+  under 300px and the header under 260px instead of squeezing description text
+  letter-by-letter; normal wraps replace anywhere-breaking.
+- Long popup button labels (e.g. the Russian reset label) wrap onto multiple
+  lines instead of being truncated with an ellipsis.
+
 ## [1.1.0] - 2026-12-12
 
 ### Added
