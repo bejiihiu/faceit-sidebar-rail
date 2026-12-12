@@ -4,6 +4,33 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-12
+
+### Added
+
+- Cross-browser build targets: `chrome` (`dist-chrome/`, `-chrome.zip`),
+  `firefox` (`dist-firefox/`, `-firefox.zip` + byte-identical `.xpi`),
+  `chrome-selfhosted` (`dist-chrome-selfhosted/`, CRX3-signed `.crx`) and
+  `firefox-selfhosted` (`dist-firefox-selfhosted/`, `.xpi`), alongside the
+  unchanged default edge build (`dist/`, plain
+  `faceit-sidebar-rail-<v>.zip` plus an identical `-edge.zip`). New
+  `build:*` / `package:*` npm scripts and `package:all`.
+- Firefox manifest: stable gecko id
+  `faceit-sidebar-rail@bejiihiu.github.io`, `strict_min_version` 140.0
+  (142.0 on Android), and
+  `data_collection_permissions: {"required": ["none"]}` as current AMO
+  requires of new submissions. Chromium manifests gain
+  `minimum_chrome_version: "120"`.
+- Real self-hosted update system: pure-Node CRX3 packer
+  (`scripts/pack-crx.mjs`, RSA PKCS#1 v1.5 + SHA-256 per Chromium's
+  creator, key under gitignored `release/keys/`) and update-manifest
+  generator (`scripts/generate-updates.mjs`) emitting committed
+  `updates/firefox/update.json` and `updates/chrome/updates.xml` for
+  GitHub Pages; binaries ship as GitHub Release assets. Store builds
+  carry no `update_url`. Honest per-channel matrix in `docs/updates.md`
+  (store auto-update, AMO signing for self-hosted Firefox, managed-only
+  Chrome self-hosting, key custody, Pages enable command).
+
 ### Fixed
 
 - Touch-opened rail now closes: tapping outside a hint-opened (or touch-only) rail

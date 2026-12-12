@@ -106,7 +106,14 @@ function isBenignLiteralHit(word: string, text: string, index: number, snippet: 
   }
   if (lowerWord === "password") return BENIGN_PASSWORD_SNIPPET.test(snippet);
   if (lowerWord === "token") return BENIGN_TOKEN_SNIPPET.test(snippet);
-  return false; // AKIA / BEGIN PRIVATE KEY / apikey / api_key / secret have no benign context here
+  // Angle-bracket placeholders in documented commands (e.g. `--api-key <AMO_API_KEY>`
+  // in docs/updates.md) name a value to supply later - they are not credentials.
+  if (
+    (lowerWord === "api_key" || lowerWord === "apikey" || lowerWord === "secret") &&
+    /<[A-Z][A-Z0-9_ -]*>/.test(snippet)
+  )
+    return true;
+  return false; // AKIA / BEGIN PRIVATE KEY / apikey / api_key / secret have no other benign context here
 }
 
 export function scanLiteralWords(text: string): LiteralHit[] {

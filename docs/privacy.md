@@ -21,6 +21,16 @@ or account data, and it stores nothing besides the settings above. On matching p
 wrapper/shell with extension-owned attributes, sets root attributes plus a width custom property
 on `<html>`, and may insert one shadow-DOM hint element.
 
+## Firefox declaration and self-hosted updates
+
+The Firefox manifest declares
+`browser_specific_settings.gecko.data_collection_permissions` with
+`required: ["none"]`, consistent with the section above: nothing is
+collected or transmitted. Self-hosted builds (not store builds) add an
+update URL that the *browser* fetches from GitHub Pages to learn about
+newer versions (`docs/updates.md`); the extension's own code makes no
+network requests in any build, and the update check carries no user data.
+
 ## Browser sync
 
 `chrome.storage.sync` may synchronize these settings across browser profiles or devices according to

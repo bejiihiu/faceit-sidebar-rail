@@ -1,8 +1,13 @@
 # Store listing pack
 
-Everything needed to submit the extension to Microsoft Edge Add-ons and the
-Chrome Web Store. The package itself is produced by `npm run package`
-(`release/faceit-sidebar-rail-<version>.zip`, manifest at the zip root).
+Everything needed to submit the extension to Microsoft Edge Add-ons, the
+Chrome Web Store, and AMO (Firefox). Packages are produced per target
+(`npm run package:edge|chrome|firefox`, or `npm run package:all`):
+`release/faceit-sidebar-rail-<version>.zip` (edge, legacy plain name) plus
+an identical `-edge.zip`, `-chrome.zip`, and `-firefox.zip` (with a
+byte-identical `-firefox.xpi` for the same build), manifest at the zip root.
+Update behaviour per channel: `docs/updates.md`. Store builds carry no
+`update_url`; each store auto-updates its install after certification.
 
 ## Listing copy
 
@@ -58,10 +63,20 @@ Chrome Web Store. The package itself is produced by `npm run package`
 - Data use: no collection, no analytics, no network calls, no remote code,
   no remote fonts or images. Settings never leave the browser except through
   the browser's own sync transport, controlled by the user's browser profile.
+- Firefox/AMO answers: the Firefox manifest declares
+  `data_collection_permissions: {"required": ["none"]}` under
+  `browser_specific_settings.gecko` (new AMO submissions must declare data
+  practices since 2025-11-03; this extension collects none, matching the
+  answers above), a stable gecko id
+  `faceit-sidebar-rail@bejiihiu.github.io`, and
+  `strict_min_version: "140.0"` (140 is the first Firefox with the
+  data-collection declaration; Android floor 142.0). The same
+  single-purpose and `storage`-only justification applies.
 - Privacy policy: the `docs/privacy.md` summary in this repository is the
   short form. If a store form demands a URL, publish this repository first
   and link the rendered `docs/privacy.md` page (or enable GitHub Pages and
-  link it).
+  link it). Note GitHub Pages branch publishing serves the repo root or
+  `/docs` only — see `docs/updates.md` for the exact enable command.
 - Test instructions for reviewers: install the package, open
   `https://www.faceit.com` while logged in, move the mouse to the left edge
   of the window — the sidebar slides in over the content; move away — it
@@ -94,5 +109,24 @@ Take these from a real, logged-in FACEIT session after loading the unpacked
 
 1. Register a developer account in the Chrome Web Store Developer Dashboard
    (one-time fee, paid by the account holder).
-2. New item → upload the same zip → fill the listing from the copy above →
-   privacy practices section uses the answers above → submit for review.
+2. New item → upload `release/faceit-sidebar-rail-<version>-chrome.zip` → fill
+   the listing from the copy above → privacy practices section uses the
+   answers above → submit for review.
+
+### AMO (Firefox)
+
+1. Sign in at addons.mozilla.org with the Mozilla account that will own the
+   listing; set a developer display name if prompted.
+2. Submit a new add-on → upload
+   `release/faceit-sidebar-rail-<version>-firefox.zip` (the `.xpi` twin is
+   the same bytes) → pick the listing category and answers above, including
+   the data-collection declaration (`required: ["none"]` in the manifest —
+   AMO surfaces exactly that to users) → submit for review.
+3. The gecko id in the manifest is load-bearing: keep it stable forever.
+   Changing it later reads as a different add-on and strands existing users.
+   Validated builds keep `strict_min_version` at 140.0 (see above) — raising
+   it silently stops updates for older Firefox users.
+
+Self-hosted channels (Firefox `update.json`, Chrome `.crx`) are not store
+submissions; they are documented separately in `docs/updates.md`, including
+the AMO-signing step self-hosted Firefox still needs.

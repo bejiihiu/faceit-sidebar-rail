@@ -1,5 +1,9 @@
 node_modules/
 dist/
+dist-chrome/
+dist-firefox/
+dist-chrome-selfhosted/
+dist-firefox-selfhosted/
 build/
 .next/
 out/

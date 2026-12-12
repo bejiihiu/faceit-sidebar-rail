@@ -110,8 +110,22 @@ describe("forbidden patterns in shipped source (src + scripts)", () => {
 
     for (const file of scriptFiles()) {
       const urls = [...readText(file).matchAll(/https?:\/\/[^\s"']+/g)].flatMap((m) => (m[0] ? [m[0]] : []));
+      // xb changed this contract deliberately: self-hosted update manifests
+      // need their real Pages/GitHub URLs in the build scripts (never in
+      // shipped src/. the google.com string is the Omaha XML namespace
+      // identifier Chrome matches on, not a fetched URL). Everything else
+      // stays FACEIT-patterns only.
+      const allowedScriptUrls = [
+        "https://www.faceit.com/*",
+        "https://faceit.com/*",
+        "https://bejiihiu.github.io/faceit-sidebar-rail",
+        "https://bejiihiu.github.io/faceit-sidebar-rail/updates/chrome/updates.xml",
+        "https://bejiihiu.github.io/faceit-sidebar-rail/updates/firefox/update.json",
+        'https://github.com/${GITHUB_REPOSITORY}/releases/download/v${version}/${fileName}`;',
+        "http://www.google.com/update2/response",
+      ];
       for (const url of urls) {
-        expect(["https://www.faceit.com/*", "https://faceit.com/*"], `${file} ${url}`).toContain(url);
+        expect(allowedScriptUrls, `${file} ${url}`).toContain(url);
       }
     }
 

@@ -1,11 +1,16 @@
 {
   "name": "faceit-sidebar-rail",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "Edge (Chromium) extension that turns the FACEIT sidebar into a hover rail so page content keeps the full width.",
   "license": "MIT",
   "scripts": {
     "build": "node scripts/build.mjs",
+    "build:edge": "node scripts/build.mjs --target edge",
+    "build:chrome": "node scripts/build.mjs --target chrome",
+    "build:firefox": "node scripts/build.mjs --target firefox",
+    "build:chrome-selfhosted": "node scripts/build.mjs --target chrome-selfhosted",
+    "build:firefox-selfhosted": "node scripts/build.mjs --target firefox-selfhosted",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
@@ -14,7 +19,13 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "icons": "node scripts/generate-icons.mjs",
-    "package": "npm run build && node scripts/package.mjs"
+    "package": "npm run build && node scripts/package.mjs",
+    "package:edge": "npm run build:edge && node scripts/package.mjs --target edge",
+    "package:chrome": "npm run build:chrome && node scripts/package.mjs --target chrome",
+    "package:firefox": "npm run build:firefox && node scripts/package.mjs --target firefox",
+    "package:chrome-selfhosted": "npm run build:chrome-selfhosted && node scripts/package.mjs --target chrome-selfhosted && node scripts/pack-crx.mjs && node scripts/generate-updates.mjs --channel chrome",
+    "package:firefox-selfhosted": "npm run build:firefox-selfhosted && node scripts/package.mjs --target firefox-selfhosted && node scripts/generate-updates.mjs --channel firefox",
+    "package:all": "npm run package:edge && npm run package:chrome && npm run package:firefox && npm run package:chrome-selfhosted && npm run package:firefox-selfhosted"
   },
   "dependencies": {
     "react": "^19.3.1",

@@ -1,0 +1,17 @@
+{
+  "addons": {
+    "faceit-sidebar-rail@bejiihiu.github.io": {
+      "updates": [
+        {
+          "version": "1.1.0",
+          "update_link": "https://github.com/bejiihiu/faceit-sidebar-rail/releases/download/v1.1.0/faceit-sidebar-rail-1.1.0-firefox-selfhosted.xpi",
+          "applications": {
+            "gecko": {
+              "strict_min_version": "140.0"
+            }
+          }
+        }
+      ]
+    }
+  }
+}
