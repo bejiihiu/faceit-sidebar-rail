@@ -445,6 +445,57 @@ button {
   flex-shrink: 0;
 }
 
+@media (max-width: 299px) {
+  .setting-row {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .setting-copy {
+    width: 100%;
+  }
+
+  .setting-title,
+  .field-label,
+  .field-label .truncate {
+    overflow: visible;
+    text-overflow: clip;
+    white-space: normal;
+  }
+
+  .setting-description,
+  .field-description {
+    overflow-wrap: normal;
+    word-break: normal;
+  }
+}
+
+@media (max-width: 260px) {
+  .app-header {
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .app-mark {
+    margin-top: 0;
+  }
+
+  .app-header-copy {
+    width: 100%;
+  }
+
+  .app-title {
+    overflow: visible;
+    text-overflow: clip;
+    white-space: normal;
+  }
+
+  .app-subtitle {
+    display: block;
+    overflow: visible;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

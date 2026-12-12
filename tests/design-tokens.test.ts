@@ -91,6 +91,29 @@ describe("design tokens", () => {
     expect(tokens).not.toMatch(/https?:\/\//i);
   });
 
+  it("stacks setting rows under 300px and the header under 260px", () => {
+    const narrowStart = popupCss.indexOf("@media (max-width: 299px)");
+    const headerStart = popupCss.indexOf("@media (max-width: 260px)");
+    expect(narrowStart).toBeGreaterThan(-1);
+    expect(headerStart).toBeGreaterThan(narrowStart);
+
+    // string presence in the media blocks only; layout itself is covered by screenshots
+    const narrow = popupCss.slice(narrowStart, headerStart);
+    expect(narrow).toContain(".setting-row");
+    expect(narrow).toContain("flex-direction: column");
+    expect(narrow).toContain(".setting-copy");
+    expect(narrow).toContain("width: 100%");
+    expect(narrow).toContain(".setting-description");
+    expect(narrow).toContain("overflow-wrap: normal");
+    expect(narrow).toContain("word-break: normal");
+
+    const header = popupCss.slice(headerStart);
+    expect(header).toContain(".app-header");
+    expect(header).toContain(".app-header-copy");
+    expect(header).toContain(".app-subtitle");
+    expect(header).toContain("white-space: normal");
+  });
+
   it("provides focus-visible, hover, active, disabled, truncation, and readable disabled styles", () => {
     expect(popupCss).toContain(":focus-visible");
     expect(popupCss).toContain(":hover");
