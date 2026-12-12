@@ -104,8 +104,9 @@ z-index 990 via `var(--rail-z, 990)`, below FACEIT's dialog layer `999`). Root
 wrapper/shell while the root attributes and width variable stay on `<html>` set to off/width.
 The hint is a shadow-DOM host (z-index 989, 8x56 hit area around a 4x48 pill) containing a real
 `<button>` with a localized aria-label and `aria-expanded`, rendered only when enabled + hint +
-sidebar exist, and removed otherwise; clicking it toggles the rail, which is the touch close path.
-The sidebar
+sidebar exist, and removed otherwise; clicking it opens the rail (the button toggles when reached
+by keyboard, since the open wrapper covers the host for pointer users). On touch-primary devices
+the rail closes by tapping outside it or pressing Escape from inside. The sidebar
 element itself always stays in the DOM; only extension-owned attributes are rewritten, and the
 engine restores their original values on teardown.
 

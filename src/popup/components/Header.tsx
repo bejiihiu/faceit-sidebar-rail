@@ -27,12 +27,14 @@ export function Header({
         <p className="app-subtitle" title={subtitle}>
           {subtitle}
         </p>
-        <p className="app-version">
-          <span>{versionLabel}</span>{" "}
-          <span className="version-number" translate="no">
-            {version}
-          </span>
-        </p>
+        {version ? (
+          <p className="app-version">
+            <span>{versionLabel}</span>{" "}
+            <span className="version-number" translate="no">
+              {version}
+            </span>
+          </p>
+        ) : null}
       </span>
     </header>
   );

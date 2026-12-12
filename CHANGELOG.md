@@ -6,8 +6,8 @@ All notable changes to this project are documented here.
 
 ### Fixed
 
-- Touch-opened rail now closes: the edge hint toggles open/closed, tapping outside a
-  hint-opened (or touch-only) rail closes it, and Escape closes it from inside the
+- Touch-opened rail now closes: tapping outside a hint-opened (or touch-only) rail
+  closes it, and Escape closes it from inside the
   rail/sidebar while a FACEIT dialog is open owns Escape. Leaving the window
   (`pointerleave` / window blur) now schedules the normal hide-delay close.
 - Cheaper idle paths: mutation batches with unchanged sidebar/wrapper/shell refs skip the
