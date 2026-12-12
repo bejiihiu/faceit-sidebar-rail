@@ -1,5 +1,38 @@
+/* Hover-rail layout. Everything is inert unless data-faceit-rail="on". */
+
+html[data-faceit-rail="on"] [data-faceit-rail-shell="on"] {
+  grid-template-columns: 0 minmax(0, 1fr);
+}
+
+html[data-faceit-rail="on"] [data-faceit-rail-shell="on"] > main {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+html[data-faceit-rail="on"] [data-faceit-rail-wrapper="on"] {
+  position: fixed;
+  top: 0;
+  right: auto;
+  bottom: 0;
+  left: 0;
+  z-index: 990;
+  box-sizing: border-box;
+  width: var(--faceit-rail-width, 224px);
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  background-color: #121212;
+  transform: translateX(-100%);
+  transition: transform var(--rail-duration, 180ms) var(--rail-ease, ease-out);
+  will-change: transform;
+}
+
+html[data-faceit-rail="on"] [data-faceit-rail-wrapper="on"][data-faceit-rail-open="on"] {
+  transform: translateX(0);
+}
+
 @media (prefers-reduced-motion: reduce) {
-  [data-faceit-rail="on"] [data-slot="sidebar"] {
+  html[data-faceit-rail="on"] [data-faceit-rail-wrapper="on"] {
     transition: none;
   }
 }

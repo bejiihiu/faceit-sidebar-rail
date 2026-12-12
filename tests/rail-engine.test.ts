@@ -1,0 +1,628 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { Settings } from "../src/shared/settings";
+import { DEFAULT_SETTINGS } from "../src/shared/settings";
+import {
+  RAIL_HINT_ATTR,
+  RAIL_OFF,
+  RAIL_ON,
+  RAIL_ROOT_ATTR,
+  RAIL_WIDTH_PX,
+  RAIL_WIDTH_VAR,
+} from "../src/shared/rail";
+import {
+  RAIL_HINT_HOST_ATTR,
+  RAIL_OPEN_ATTR,
+  RAIL_SHELL_ATTR,
+  RAIL_WRAPPER_ATTR,
+  clampHideDelay,
+  createRailEngine,
+  findRailParts,
+  getOpenPopups,
+  isInsideTarget,
+  type RailEngine,
+} from "../src/content/rail-engine";
+
+const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
+const CAN_HOVER_QUERY = "(hover: hover) and (pointer: fine)";
+
+type PointerOptions = {
+  clientX?: number;
+  clientY?: number;
+  pointerType?: string;
+};
+
+type Fixture = {
+  aside: HTMLElement;
+  wrapper: HTMLElement;
+  shell: HTMLElement;
+  main: HTMLElement;
+  button: HTMLButtonElement;
+};
+
+function settings(patch: Partial<Settings> = {}): Settings {
+  return { ...DEFAULT_SETTINGS, ...patch };
+}
+
+function appendFixture(): Fixture {
+  const shell = document.createElement("div");
+  shell.style.display = "grid";
+
+  const wrapper = document.createElement("div");
+  const aside = document.createElement("aside");
+  aside.setAttribute("data-slot", "sidebar");
+
+  const button = document.createElement("button");
+  button.type = "button";
+  button.textContent = "Inside";
+  aside.append(button);
+
+  const skipLink = document.createElement("a");
+  skipLink.href = "#content";
+  skipLink.textContent = "Skip";
+  wrapper.append(skipLink, aside);
+
+  const banner = document.createElement("div");
+  const main = document.createElement("main");
+  shell.append(wrapper, banner, main);
+  document.body.append(shell);
+
+  return { aside, wrapper, shell, main, button };
+}
+
+function pointerMove(
+  target: EventTarget,
+  clientX = 0,
+  options: PointerOptions = {},
+): Event {
+  const event = new Event("pointermove", { bubbles: true, cancelable: true });
+  Object.assign(event, {
+    clientX,
+    clientY: options.clientY ?? 100,
+    pointerType: options.pointerType ?? "mouse",
+  });
+  target.dispatchEvent(event);
+  return event;
+}
+
+function focusIn(target: EventTarget): Event {
+  const event = new FocusEvent("focusin", { bubbles: true });
+  target.dispatchEvent(event);
+  return event;
+}
+
+function focusOut(target: EventTarget, relatedTarget: EventTarget | null): Event {
+  const event = new FocusEvent("focusout", { bubbles: true, relatedTarget });
+  target.dispatchEvent(event);
+  return event;
+}
+
+function mount(
+  patch: Partial<Settings> = {},
+  rootDocument: Document = document,
+  win: Window = window,
+): RailEngine {
+  const engine = createRailEngine(rootDocument, win);
+  engine.setSettings(settings(patch));
+  return engine;
+}
+
+function hintHost(): HTMLElement | null {
+  return document.querySelector<HTMLElement>(`[${RAIL_HINT_HOST_ATTR}]`);
+}
+
+function openPopup(): HTMLElement {
+  const popup = document.createElement("div");
+  popup.setAttribute("role", "dialog");
+  popup.setAttribute("data-open", "");
+  document.body.append(popup);
+  return popup;
+}
+
+beforeEach(() => {
+  document.body.replaceChildren();
+  document.documentElement.removeAttribute(RAIL_ROOT_ATTR);
+  document.documentElement.removeAttribute(RAIL_HINT_ATTR);
+  document.documentElement.removeAttribute(RAIL_OPEN_ATTR);
+  document.documentElement.style.removeProperty(RAIL_WIDTH_VAR);
+  vi.useFakeTimers();
+});
+
+afterEach(() => {
+  if (vi.isFakeTimers()) vi.runOnlyPendingTimers();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  document.body.replaceChildren();
+});
+
+describe("rail discovery + tagging", () => {
+  it("finds the stable aside, its parent wrapper, and the grid/flex shell containing main", () => {
+    const fixture = appendFixture();
+
+    expect(findRailParts(document)).toEqual({
+      sidebar: fixture.aside,
+      wrapper: fixture.wrapper,
+      shell: fixture.shell,
+    });
+
+    const engine = mount({ enabled: true });
+    expect(fixture.wrapper.getAttribute(RAIL_WRAPPER_ATTR)).toBe(RAIL_ON);
+    expect(fixture.shell.getAttribute(RAIL_SHELL_ATTR)).toBe(RAIL_ON);
+    expect(fixture.wrapper.getAttribute(RAIL_OPEN_ATTR)).toBe(RAIL_OFF);
+    expect(document.documentElement.getAttribute(RAIL_ROOT_ATTR)).toBe(RAIL_ON);
+    expect(document.documentElement.getAttribute(RAIL_HINT_ATTR)).toBe(RAIL_ON);
+    expect(document.documentElement.style.getPropertyValue(RAIL_WIDTH_VAR)).toBe(
+      `${RAIL_WIDTH_PX}px`,
+    );
+
+    engine.destroy();
+  });
+
+  it("uses the sidebar's real measured width when it is available", () => {
+    const fixture = appendFixture();
+    vi.spyOn(fixture.aside, "getBoundingClientRect").mockReturnValue(
+      new DOMRect(4, 4, 237, 800),
+    );
+
+    const engine = mount({ enabled: true });
+
+    expect(document.documentElement.style.getPropertyValue(RAIL_WIDTH_VAR)).toBe(
+      "237px",
+    );
+    engine.destroy();
+  });
+
+  it("is a silent no-op on /store and pages without the sidebar", () => {
+    const other = document.createElement("main");
+    document.body.append(other);
+
+    const engine = mount({ enabled: true, hint: true });
+    pointerMove(document, 0);
+    focusIn(other);
+    vi.runAllTimers();
+
+    expect(findRailParts(document)).toBeNull();
+    expect(hintHost()).toBeNull();
+    expect(document.querySelector(`[${RAIL_WRAPPER_ATTR}]`)).toBeNull();
+    expect(document.querySelector(`[${RAIL_SHELL_ATTR}]`)).toBeNull();
+    expect(other.hasAttribute(RAIL_OPEN_ATTR)).toBe(false);
+
+    engine.destroy();
+  });
+});
+
+describe("hover state + hideDelay", () => {
+  it("clamps hideDelay to integer milliseconds in 0..2000", () => {
+    expect(clampHideDelay(-1)).toBe(0);
+    expect(clampHideDelay(0)).toBe(0);
+    expect(clampHideDelay(250)).toBe(250);
+    expect(clampHideDelay(2000)).toBe(2000);
+    expect(clampHideDelay(2001)).toBe(2000);
+    expect(clampHideDelay(Number.NaN)).toBe(0);
+  });
+
+  for (const hideDelay of [0, 250, 2000]) {
+    it(`opens on left edge and closes after hideDelay=${hideDelay}`, () => {
+      const fixture = appendFixture();
+      const engine = mount({ enabled: true, hideDelay });
+
+      const edgeEvent = pointerMove(document, 0);
+      expect(edgeEvent.defaultPrevented).toBe(false);
+      expect(engine.isOpen()).toBe(true);
+      expect(fixture.wrapper.getAttribute(RAIL_OPEN_ATTR)).toBe(RAIL_ON);
+
+      pointerMove(fixture.main, 600);
+      expect(engine.isOpen()).toBe(hideDelay === 0 ? false : true);
+
+      if (hideDelay > 0) {
+        vi.advanceTimersByTime(hideDelay - 1);
+        expect(engine.isOpen()).toBe(true);
+        vi.advanceTimersByTime(1);
+      }
+
+      expect(engine.isOpen()).toBe(false);
+      expect(fixture.wrapper.getAttribute(RAIL_OPEN_ATTR)).toBe(RAIL_OFF);
+      engine.destroy();
+    });
+  }
+
+  it("cancels a pending close when the pointer re-enters inside", () => {
+    const fixture = appendFixture();
+    const engine = mount({ enabled: true, hideDelay: 250 });
+
+    pointerMove(document, 0);
+    pointerMove(fixture.main, 600);
+    vi.advanceTimersByTime(100);
+    pointerMove(fixture.aside, 20);
+    vi.advanceTimersByTime(1000);
+
+    expect(engine.isOpen()).toBe(true);
+    engine.destroy();
+  });
+
+  it("opens on any legitimate content at x=0 because no invisible full-height hotzone is added", () => {
+    const fixture = appendFixture();
+    fixture.main.getBoundingClientRect = () => new DOMRect(0, 0, 500, 500);
+    const engine = mount({ enabled: true, hint: false });
+
+    expect(hintHost()).toBeNull();
+    const event = pointerMove(fixture.main, 0, { clientY: 400 });
+    expect(event.defaultPrevented).toBe(false);
+    expect(engine.isOpen()).toBe(true); // left-edge reveal, not blocked content at x=0
+    engine.destroy();
+  });
+
+  it("does not open on right panels", () => {
+    appendFixture();
+    const rightPanel = document.createElement("aside");
+    rightPanel.setAttribute("role", "dialog");
+    rightPanel.setAttribute("aria-hidden", "true");
+    document.body.append(rightPanel);
+
+    const engine = mount({ enabled: true });
+    pointerMove(rightPanel, 600);
+    expect(engine.isOpen()).toBe(false);
+    engine.destroy();
+  });
+
+  it("ignores hover on touch-only devices without disabling hint click or keyboard focus", () => {
+    const fixture = appendFixture();
+    const originalMatchMedia = window.matchMedia?.bind(window) ?? null;
+    window.matchMedia = (query: string): MediaQueryList => ({
+      media: query,
+      matches: false,
+      onchange: null,
+      addEventListener(): void {},
+      removeEventListener(): void {},
+      addListener(): void {},
+      removeListener(): void {},
+      dispatchEvent(): boolean {
+        return true;
+      },
+    });
+
+    try {
+      const engine = mount({ enabled: true, hint: true });
+      pointerMove(document, 0, { pointerType: "touch" });
+      expect(engine.isOpen()).toBe(false);
+
+      const host = hintHost();
+      host?.dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true }));
+      expect(engine.isOpen()).toBe(true);
+
+      engine.destroy();
+      const keyboardEngine = mount({ enabled: true, hint: false });
+      focusIn(fixture.button);
+      expect(keyboardEngine.isOpen()).toBe(true);
+      keyboardEngine.destroy();
+    } finally {
+      if (originalMatchMedia) window.matchMedia = originalMatchMedia;
+      else Reflect.deleteProperty(window, "matchMedia");
+    }
+  });
+});
+
+describe("pointer-inside union incl. portaled popups", () => {
+  it("treats aside, wrapper, hint, sidebar popups, data-open dialogs, menus and listboxes as inside", () => {
+    const fixture = appendFixture();
+    const hint = document.createElement("div");
+    document.body.append(hint);
+
+    expect(isInsideTarget(fixture.aside, [fixture.aside, fixture.wrapper], [])).toBe(
+      true,
+    );
+    expect(isInsideTarget(fixture.button, [fixture.aside], [])).toBe(true);
+    expect(isInsideTarget(fixture.main, [fixture.aside], [])).toBe(false);
+
+    const popup = openPopup();
+    expect(isInsideTarget(popup, [fixture.aside, fixture.wrapper], getOpenPopups(document))).toBe(
+      true,
+    );
+
+    const menu = document.createElement("div");
+    menu.setAttribute("role", "menu");
+    menu.setAttribute("data-open", "");
+    document.body.append(menu);
+    expect(getOpenPopups(document)).toContain(menu);
+
+    const listbox = document.createElement("div");
+    listbox.setAttribute("role", "listbox");
+    listbox.setAttribute("data-state", "open");
+    document.body.append(listbox);
+    expect(getOpenPopups(document)).toContain(listbox);
+
+    void hint;
+  });
+
+  it("keeps the rail open when pointer moves from sidebar into an external dialog/popper", () => {
+    const fixture = appendFixture();
+    const popup = openPopup();
+    const engine = mount({ enabled: true, hideDelay: 250 });
+
+    pointerMove(fixture.aside, 20);
+    pointerMove(fixture.main, 600);
+    vi.advanceTimersByTime(100);
+    pointerMove(popup, 300);
+    vi.advanceTimersByTime(1000);
+
+    expect(engine.isOpen()).toBe(true);
+    engine.destroy();
+  });
+
+  it("keeps scheduling close when the portaled popup is closed or aria-hidden", () => {
+    const fixture = appendFixture();
+    const popup = openPopup();
+    popup.setAttribute("aria-hidden", "true");
+    const engine = mount({ enabled: true, hideDelay: 250 });
+
+    pointerMove(fixture.aside, 20);
+    pointerMove(popup, 300);
+    vi.advanceTimersByTime(250);
+
+    expect(engine.isOpen()).toBe(false);
+    engine.destroy();
+  });
+});
+
+describe("keyboard focus", () => {
+  it("opens on focusin inside sidebar and closes on focusout only when focus leaves inside-union after hideDelay", () => {
+    const fixture = appendFixture();
+    const engine = mount({ enabled: true, hideDelay: 250 });
+
+    focusIn(fixture.button);
+    expect(engine.isOpen()).toBe(true);
+
+    focusOut(fixture.button, fixture.main);
+    vi.advanceTimersByTime(249);
+    expect(engine.isOpen()).toBe(true);
+    vi.advanceTimersByTime(1);
+    expect(engine.isOpen()).toBe(false);
+
+    focusIn(fixture.button);
+    focusOut(fixture.button, fixture.main);
+    vi.advanceTimersByTime(100);
+    focusIn(fixture.button); // a real re-entry would first fire focusin inside
+    vi.advanceTimersByTime(1000);
+    expect(engine.isOpen()).toBe(true);
+
+    engine.destroy();
+  });
+
+  it("does not schedule close when focus moves to a portaled popup, and closes when it leaves popup union", () => {
+    const fixture = appendFixture();
+    const popup = openPopup();
+    const engine = mount({ enabled: true, hideDelay: 250 });
+
+    focusIn(fixture.button);
+    focusOut(fixture.button, popup);
+    focusIn(popup);
+    vi.advanceTimersByTime(500);
+    expect(engine.isOpen()).toBe(true);
+
+    focusOut(popup, fixture.main);
+    vi.advanceTimersByTime(249);
+    expect(engine.isOpen()).toBe(true);
+    vi.advanceTimersByTime(1);
+    expect(engine.isOpen()).toBe(false);
+
+    engine.destroy();
+  });
+});
+
+describe("hint rendering + click", () => {
+  it("renders a small shadow-DOM hint only when enabled + hint + sidebar, and hint click opens", () => {
+    const fixture = appendFixture();
+    const engine = mount({ enabled: true, hint: true });
+
+    const host = hintHost();
+    expect(host).not.toBeNull();
+    expect(host?.shadowRoot).not.toBeNull();
+    expect(host?.shadowRoot?.querySelector(".hint")).not.toBeNull();
+    expect(host?.getAttribute("aria-hidden")).not.toBe("true");
+
+    const click = new MouseEvent("click", { bubbles: true, cancelable: true, composed: true });
+    host?.dispatchEvent(click);
+    expect(click.defaultPrevented).toBe(false);
+    expect(engine.isOpen()).toBe(true);
+
+    engine.setSettings(settings({ enabled: true, hint: false }));
+    expect(hintHost()).toBeNull();
+
+    engine.setSettings(settings({ enabled: true, hint: true }));
+    expect(hintHost()).not.toBeNull();
+
+    engine.setSettings(settings({ enabled: false, hint: true }));
+    expect(hintHost()).toBeNull();
+
+    void fixture;
+  });
+
+  it("does not render hint without sidebar", () => {
+    const engine = mount({ enabled: true, hint: true });
+    expect(hintHost()).toBeNull();
+    engine.destroy();
+  });
+});
+
+describe("SPA remounting", () => {
+  it("re-tags replacement wrapper/shell/aside nodes without retaining stale tagging", async () => {
+    vi.useRealTimers();
+    const fixture = appendFixture();
+    const engine = mount({ enabled: true, hint: true });
+    pointerMove(fixture.aside, 20);
+    expect(engine.isOpen()).toBe(true);
+
+    const oldWrapper = fixture.wrapper;
+    const oldShell = fixture.shell;
+    const oldWrapperAttr = oldWrapper.hasAttribute(RAIL_WRAPPER_ATTR);
+
+    const newShell = document.createElement("div");
+    newShell.style.display = "grid";
+    const newWrapper = document.createElement("div");
+    const newAside = document.createElement("aside");
+    newAside.setAttribute("data-slot", "sidebar");
+    const newButton = document.createElement("button");
+    newAside.append(newButton);
+    newWrapper.append(newAside);
+    const newMain = document.createElement("main");
+    newShell.append(newWrapper, newMain);
+
+    oldShell.replaceWith(newShell);
+
+    await vi.waitFor(() => {
+      expect(newWrapper.getAttribute(RAIL_WRAPPER_ATTR)).toBe(RAIL_ON);
+      expect(newShell.getAttribute(RAIL_SHELL_ATTR)).toBe(RAIL_ON);
+    });
+
+    expect(oldWrapperAttr).toBe(true);
+    expect(oldWrapper.hasAttribute(RAIL_WRAPPER_ATTR)).toBe(false);
+    expect(oldWrapper.hasAttribute(RAIL_OPEN_ATTR)).toBe(false);
+    expect(oldShell.hasAttribute(RAIL_SHELL_ATTR)).toBe(false);
+    expect(newWrapper.getAttribute(RAIL_OPEN_ATTR)).toBe(RAIL_ON);
+    expect(hintHost()).not.toBeNull();
+
+    newButton.dispatchEvent(focusInEvent());
+    expect(engine.isOpen()).toBe(true);
+    engine.destroy();
+  });
+});
+
+function focusInEvent(): FocusEvent {
+  return new FocusEvent("focusin", { bubbles: true });
+}
+
+describe("disabled teardown + restore", () => {
+  it("disabled removes listeners + hint + tags + timers, restores attrs/grid, and sets root off", () => {
+    const fixture = appendFixture();
+    const shellStyleBefore = fixture.shell.getAttribute("style") ?? "";
+    const wrapperAttrsBefore = Array.from(fixture.wrapper.attributes).map((attr) => [
+      attr.name,
+      attr.value,
+    ]);
+
+    const engine = mount({ enabled: true, hint: true, hideDelay: 250 });
+    pointerMove(fixture.aside, 20);
+    pointerMove(fixture.main, 600); // schedule a pending close
+    expect(engine.isOpen()).toBe(true);
+    expect(hintHost()).not.toBeNull();
+    expect(fixture.shell.hasAttribute(RAIL_SHELL_ATTR)).toBe(true);
+
+    engine.setSettings(settings({ enabled: false, hint: true, hideDelay: 250 }));
+
+    expect(engine.isOpen()).toBe(false);
+    expect(document.documentElement.getAttribute(RAIL_ROOT_ATTR)).toBe(RAIL_OFF);
+    expect(document.documentElement.getAttribute(RAIL_HINT_ATTR)).toBe(RAIL_ON);
+    expect(fixture.wrapper.hasAttribute(RAIL_WRAPPER_ATTR)).toBe(false);
+    expect(fixture.wrapper.hasAttribute(RAIL_OPEN_ATTR)).toBe(false);
+    expect(fixture.shell.hasAttribute(RAIL_SHELL_ATTR)).toBe(false);
+    expect(hintHost()).toBeNull();
+    expect(fixture.shell.getAttribute("style") ?? "").toBe(shellStyleBefore);
+
+    const attrsAfterDisable = Array.from(fixture.wrapper.attributes).map((attr) => [
+      attr.name,
+      attr.value,
+    ]);
+    expect(attrsAfterDisable).toEqual(wrapperAttrsBefore);
+
+    vi.advanceTimersByTime(5000);
+    pointerMove(document, 0);
+    focusIn(fixture.button);
+    expect(engine.isOpen()).toBe(false);
+    expect(hintHost()).toBeNull();
+
+    // No listener side effects while disabled.
+    expect(fixture.wrapper.getAttribute(RAIL_OPEN_ATTR)).toBeNull();
+  });
+
+  it("setting hint=false removes only hint; disabled applies off without touching FACEIT children", () => {
+    const fixture = appendFixture();
+    const asideBefore = fixture.aside.outerHTML;
+    const engine = mount({ enabled: true, hint: true });
+
+    engine.setSettings(settings({ enabled: true, hint: false }));
+    expect(hintHost()).toBeNull();
+    expect(fixture.aside.outerHTML).toBe(asideBefore);
+    expect(fixture.aside.isConnected).toBe(true);
+
+    engine.setSettings(settings({ enabled: false }));
+    expect(fixture.aside.outerHTML).toBe(asideBefore);
+  });
+
+  it("restores original extension attr + CSS var values on destroy", () => {
+    const fixture = appendFixture();
+    document.documentElement.setAttribute(RAIL_ROOT_ATTR, "previous");
+    document.documentElement.setAttribute(RAIL_HINT_ATTR, "previous");
+    document.documentElement.style.setProperty(RAIL_WIDTH_VAR, "199px");
+    fixture.wrapper.setAttribute(RAIL_WRAPPER_ATTR, "original");
+    fixture.shell.setAttribute(RAIL_SHELL_ATTR, "original");
+
+    const engine = createRailEngine(document);
+    engine.setSettings(settings({ enabled: true }));
+    engine.destroy();
+
+    expect(document.documentElement.getAttribute(RAIL_ROOT_ATTR)).toBe("previous");
+    expect(document.documentElement.getAttribute(RAIL_HINT_ATTR)).toBe("previous");
+    expect(document.documentElement.style.getPropertyValue(RAIL_WIDTH_VAR)).toBe("199px");
+    expect(fixture.wrapper.getAttribute(RAIL_WRAPPER_ATTR)).toBe("original");
+    expect(fixture.shell.getAttribute(RAIL_SHELL_ATTR)).toBe("original");
+  });
+});
+
+describe("prefers-reduced-motion", () => {
+  it("plumbs reduced-motion changes through matchMedia without disabling hideDelay", () => {
+    const reducedListeners = new Set<EventListener>();
+    const canHoverListeners = new Set<EventListener>();
+    let reducedMatches = true;
+
+    function list(query: string, matches: boolean, listeners: Set<EventListener>): MediaQueryList {
+      return {
+        media: query,
+        get matches(): boolean {
+          return query === REDUCED_MOTION_QUERY ? reducedMatches : matches;
+        },
+        onchange: null,
+        addEventListener(_type: string, listener: EventListenerOrEventListenerObject): void {
+          if (typeof listener === "function") listeners.add(listener);
+        },
+        removeEventListener(_type: string, listener: EventListenerOrEventListenerObject): void {
+          if (typeof listener === "function") listeners.delete(listener);
+        },
+        addListener(listener: (this: MediaQueryList, ev: MediaQueryListEvent) => void): void {
+          listeners.add(listener as EventListener);
+        },
+        removeListener(listener: (this: MediaQueryList, ev: MediaQueryListEvent) => void): void {
+          listeners.delete(listener as EventListener);
+        },
+        dispatchEvent(): boolean {
+          return true;
+        },
+      };
+    }
+
+    const originalMatchMedia = window.matchMedia?.bind(window) ?? null;
+    window.matchMedia = (query: string): MediaQueryList => {
+      if (query === REDUCED_MOTION_QUERY) return list(query, reducedMatches, reducedListeners);
+      if (query === CAN_HOVER_QUERY) return list(query, true, canHoverListeners);
+      return list(query, false, new Set());
+    };
+
+    try {
+      appendFixture();
+      const engine = mount({ enabled: true, hideDelay: 250 });
+      expect(engine.isReducedMotion()).toBe(true);
+
+      reducedMatches = false;
+      const event = new Event("change") as MediaQueryListEvent;
+      Object.defineProperty(event, "matches", { value: false });
+      for (const listener of reducedListeners) listener(event);
+      expect(engine.isReducedMotion()).toBe(false);
+
+      // CSS removes animation under reduced motion; timing contract is unchanged.
+      expect(clampHideDelay(250)).toBe(250);
+      engine.destroy();
+    } finally {
+      if (originalMatchMedia) window.matchMedia = originalMatchMedia;
+      else Reflect.deleteProperty(window, "matchMedia");
+    }
+  });
+});
