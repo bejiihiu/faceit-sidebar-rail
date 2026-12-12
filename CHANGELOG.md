@@ -4,6 +4,13 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [1.1.3] - 2026-12-12
+
+### Changed
+
+- Popup target width tuned to 668px so width is 1.4x the natural height
+  (measured 668x477); narrow pinned panels keep the stacked layout.
+
 ## [1.1.2] - 2026-12-12
 
 ### Changed

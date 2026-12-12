@@ -27,7 +27,8 @@ from the real sidebar by the engine with a `224px` fallback.
 
 ## Popup
 
-Popup is a single-column 448px target layout, fluid below that (`max-width: 100%`) with stacked
+Popup is a single-column 668px target layout (width = height x 1.4 at the natural
+size, measured 668x477), fluid below that (`max-width: 100%`) with stacked
 rows under 300px and a stacked header under 260px for narrow pinned panels,
 with 16px page padding, 12px section spacing, and 4px-grid internals. Labels, helper text, values,
 and unit suffixes truncate or wrap without horizontal overflow. Browser `color-scheme` is dark and
