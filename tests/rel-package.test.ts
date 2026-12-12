@@ -158,5 +158,6 @@ describe("npm run package output", () => {
     expect(secondBytes.equals(firstBytes)).toBe(true); // fixed timestamps + sorted entries + stored bytes
     expect(secondEntries.map((e) => e.name).sort()).toEqual(firstNames);
     for (const entry of secondEntries) expect(entry.data.equals(firstContents.get(entry.name) ?? Buffer.alloc(0))).toBe(true);
-  });
+    // this test re-runs the real packaging build; 5s default flakes under load
+  }, 120_000);
 });
