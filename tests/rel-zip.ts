@@ -95,7 +95,7 @@ export type LiteralHit = {
 const BENIGN_TOKEN_SNIPPET =
   /rounded-token|tokens\.css|design[-\s]tokens?|shared tokens?|semantic tokens?|Tailwind v4 tokens|### Tokens|token\s+(?:sRGB|pairs?|values?|hex|names?)|tokens?\s+(?:including|pairs?|values?)|css-tokenizer|js-tokens|--radius-token|suggested token|--rail-z/i;
 const BENIGN_PASSWORD_SNIPPET =
-  /password\s*[:=]\s*!(?:0|1)\b|password\s*[:=]\s*(?:true|false)\b|["']password["']\s*[:=]\s*!(?:0|1)\b|type\s*===?\s*["']password["']/;
+  /password\s*[:=]\s*!(?:0|1)\b|password\s*[:=]\s*(?:true|false)\b|["'`]password["'`]\s*[:=]\s*!(?:0|1)\b|type\s*===?\s*["'`]password["'`]/;
 
 function isBenignLiteralHit(word: string, text: string, index: number, snippet: string): boolean {
   const lowerWord = word.toLowerCase();

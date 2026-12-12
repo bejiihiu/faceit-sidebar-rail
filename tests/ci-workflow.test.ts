@@ -71,9 +71,9 @@ describe("gate job", () => {
   const gate = jobSection("gate");
 
   it("checks out the tag with full history and sets up Node 24", () => {
-    expect(gate).toContain("actions/checkout@v4");
+    expect(gate).toContain("actions/checkout@v7");
     expect(gate).toContain("fetch-depth: 0");
-    expect(gate).toContain("actions/setup-node@v4");
+    expect(gate).toContain("actions/setup-node@v7");
     expect(gate).toContain("node-version: 24");
   });
 
@@ -112,7 +112,7 @@ describe("gate job", () => {
   it("deletes the CRX key before upload and excludes release/keys from the artifact", () => {
     expect(gate).toContain("rm -rf release/keys");
     expect(gate.indexOf("rm -rf release/keys")).toBeLessThan(
-      indexOfOrFail(gate, "upload-artifact@v4"),
+      indexOfOrFail(gate, "upload-artifact@v7"),
     );
     expect(gate).toContain("!release/keys/");
     expect(gate).toContain("if-no-files-found: error");
@@ -125,7 +125,7 @@ describe("publish job graph (independent, gate-only)", () => {
       const section = jobSection(jobId);
       expect(section).toContain("needs: [gate]");
       expect(section).toContain("needs.gate.result == 'success'");
-      expect(section).toContain("actions/download-artifact@v4");
+      expect(section).toContain("actions/download-artifact@v8");
     });
   }
 

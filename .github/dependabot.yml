@@ -6,6 +6,11 @@ updates:
       interval: "weekly"
       day: "monday"
     open-pull-requests-limit: 5
+    ignore:
+      # typescript-eslint only supports typescript <6.1.0; revisit when it
+      # widens its peer range (Dependabot PR #5 showed TS 7 breaks npm ci).
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
     groups:
       minor-and-patch:
         patterns:
