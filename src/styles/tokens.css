@@ -23,6 +23,7 @@
   --rail-accent: #ff5b00;
   --rail-accent-hover: #ff7433;
   --rail-accent-wash: rgba(255, 91, 0, 0.14);
+  --rail-danger: #ff6b6b;
 
   --rail-radius-sm: 6px;
   --rail-radius: 10px;
@@ -56,6 +57,7 @@
   --color-accent: var(--rail-accent);
   --color-accent-hover: var(--rail-accent-hover);
   --color-accent-wash: var(--rail-accent-wash);
+  --color-danger: var(--rail-danger);
 
   --radius-token-sm: var(--rail-radius-sm);
   --radius-token: var(--rail-radius);

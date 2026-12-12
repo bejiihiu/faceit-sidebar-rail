@@ -25,7 +25,13 @@ let mock: ChromeMock;
 
 beforeEach(() => {
   mock = createChromeStorageMock();
-  vi.stubGlobal("chrome", mock.chrome);
+  vi.stubGlobal("chrome", {
+    ...mock.chrome,
+    runtime: {
+      getManifest: () => ({ name: "FACEIT Sidebar Rail", version: "0.1.0" }),
+      getURL: (path: string) => `chrome-extension://test/${path}`,
+    },
+  });
 });
 
 afterEach(() => {
@@ -59,6 +65,8 @@ describe("popup settings", () => {
       screen.getByRole("heading", { name: messages.en.title }),
     ).toBeTruthy();
     expect(screen.getByText(messages.en.subtitle)).toBeTruthy();
+    expect(screen.getByText(messages.en.sectionSidebar)).toBeTruthy();
+    expect(screen.getByText(messages.en.sectionHint)).toBeTruthy();
 
     await waitFor(() =>
       expect(checkbox(messages.en.enabledLabel).checked).toBe(true),
@@ -81,6 +89,9 @@ describe("popup settings", () => {
     await waitFor(() => expect(storedSettings().enabled).toBe(false));
     expect(checkbox(messages.en.enabledLabel).checked).toBe(false);
 
+    await user.click(checkbox(messages.en.enabledLabel));
+    await waitFor(() => expect(storedSettings().enabled).toBe(true));
+
     await user.click(checkbox(messages.en.hintLabel));
     await waitFor(() => expect(storedSettings().hint).toBe(false));
     expect(checkbox(messages.en.hintLabel).checked).toBe(false);
@@ -88,6 +99,7 @@ describe("popup settings", () => {
     const delay = spinbutton(messages.en.hideDelayLabel);
     await user.clear(delay);
     await user.type(delay, "500");
+    await user.tab();
     await waitFor(() => expect(storedSettings().hideDelay).toBe(500));
     expect(delay.value).toBe("500");
   });
@@ -98,10 +110,12 @@ describe("popup settings", () => {
       expect(checkbox(messages.en.enabledLabel).checked).toBe(true),
     );
 
-    fireEvent.change(spinbutton(messages.en.hideDelayLabel), {
-      target: { value: "99999" },
-    });
+    const delay = spinbutton(messages.en.hideDelayLabel);
+    fireEvent.change(delay, { target: { value: "99999" } });
+    expect(storedSettings().hideDelay).toBe(DEFAULT_SETTINGS.hideDelay);
+    fireEvent.blur(delay);
     await waitFor(() => expect(storedSettings().hideDelay).toBe(2000));
+    expect(delay.value).toBe("2000");
   });
 
   it("renders Russian UI", async () => {
@@ -113,6 +127,8 @@ describe("popup settings", () => {
     expect(screen.getByText(messages.ru.enabledLabel)).toBeTruthy();
     expect(screen.getByText(messages.ru.hintLabel)).toBeTruthy();
     expect(screen.getByText(messages.ru.hideDelayLabel)).toBeTruthy();
+    expect(screen.getByText(messages.ru.sectionSidebar)).toBeTruthy();
+    expect(screen.getByText(messages.ru.sectionHint)).toBeTruthy();
 
     await waitFor(() =>
       expect(checkbox(messages.ru.enabledLabel).checked).toBe(true),

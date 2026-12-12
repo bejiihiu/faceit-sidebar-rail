@@ -6,6 +6,7 @@ import { deflateSync, crc32 } from "node:zlib";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const outputDir = resolve(root, "public", "icons");
 const sizes = [16, 32, 48, 128];
+const SAMPLES = 4;
 
 const PNG_SIGNATURE = Buffer.from([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
@@ -43,42 +44,104 @@ function insideRoundedRect(px, py, x, y, width, height, radius) {
   return dx * dx + dy * dy <= radius * radius;
 }
 
+function insideRail(px, py, size) {
+  const pad = size * 0.06;
+  return insideRoundedRect(
+    px,
+    py,
+    pad + size * 0.12,
+    pad + size * 0.22,
+    Math.max(1, size * 0.07),
+    size * 0.56,
+    size * 0.025,
+  );
+}
+
+function pointSegmentDistance(px, py, ax, ay, bx, by) {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const lengthSq = dx * dx + dy * dy;
+  if (lengthSq === 0) return Math.hypot(px - ax, py - ay);
+
+  const t = Math.max(
+    0,
+    Math.min(1, ((px - ax) * dx + (py - ay) * dy) / lengthSq),
+  );
+  return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+}
+
+function insideChevron(px, py, size) {
+  const centerX = size * 0.62;
+  const centerY = size * 0.5;
+  const scale = size * 0.22;
+  const leftX = centerX - scale * 0.45;
+  const tipX = centerX + scale * 0.25;
+  const topY = centerY - scale * 0.5;
+  const bottomY = centerY + scale * 0.5;
+  const thickness = Math.max(1.1, size * 0.075);
+
+  const first = pointSegmentDistance(px, py, leftX, topY, tipX, centerY);
+  const second = pointSegmentDistance(px, py, tipX, centerY, leftX, bottomY);
+  return Math.min(first, second) <= thickness / 2;
+}
+
 function renderIcon(size) {
   const pixels = Buffer.alloc(size * size * 4);
   const pad = size * 0.06;
   const panelSize = size - pad * 2;
   const panelRadius = size * 0.18;
-  const stripeX = pad + size * 0.09;
-  const stripeWidth = Math.max(1, size * 0.12);
-  const stripeY = pad + size * 0.22;
-  const stripeHeight = panelSize - size * 0.44;
+  const totalSamples = SAMPLES * SAMPLES;
 
   for (let y = 0; y < size; y += 1) {
     for (let x = 0; x < size; x += 1) {
-      const px = x + 0.5;
-      const py = y + 0.5;
-      let color = [0, 0, 0, 0];
+      let backgroundSamples = 0;
+      let orangeSamples = 0;
 
-      if (
-        insideRoundedRect(px, py, pad, pad, panelSize, panelSize, panelRadius)
-      ) {
-        color = PANEL;
+      for (let sy = 0; sy < SAMPLES; sy += 1) {
+        for (let sx = 0; sx < SAMPLES; sx += 1) {
+          const px = x + (sx + 0.5) / SAMPLES;
+          const py = y + (sy + 0.5) / SAMPLES;
+
+          const insideBackground = insideRoundedRect(
+            px,
+            py,
+            pad,
+            pad,
+            panelSize,
+            panelSize,
+            panelRadius,
+          );
+          if (!insideBackground) continue;
+
+          backgroundSamples += 1;
+          if (insideRail(px, py, size) || insideChevron(px, py, size)) {
+            orangeSamples += 1;
+          }
+        }
       }
 
-      if (
-        px >= stripeX &&
-        px <= stripeX + stripeWidth &&
-        py >= stripeY &&
-        py <= stripeY + stripeHeight
-      ) {
-        color = ORANGE;
-      }
-
+      const alphaShare = backgroundSamples / totalSamples;
+      const orangeShare = orangeSamples / totalSamples;
+      const panelShare = Math.max(0, alphaShare - orangeShare);
       const offset = (y * size + x) * 4;
-      pixels[offset] = color[0] ?? 0;
-      pixels[offset + 1] = color[1] ?? 0;
-      pixels[offset + 2] = color[2] ?? 0;
-      pixels[offset + 3] = color[3] ?? 0;
+
+      if (alphaShare === 0) {
+        pixels[offset] = 0;
+        pixels[offset + 1] = 0;
+        pixels[offset + 2] = 0;
+        pixels[offset + 3] = 0;
+      } else {
+        pixels[offset] = Math.round(
+          (PANEL[0] * panelShare + ORANGE[0] * orangeShare) / alphaShare,
+        );
+        pixels[offset + 1] = Math.round(
+          (PANEL[1] * panelShare + ORANGE[1] * orangeShare) / alphaShare,
+        );
+        pixels[offset + 2] = Math.round(
+          (PANEL[2] * panelShare + ORANGE[2] * orangeShare) / alphaShare,
+        );
+        pixels[offset + 3] = Math.round(alphaShare * 255);
+      }
     }
   }
 

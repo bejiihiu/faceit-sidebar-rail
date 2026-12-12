@@ -4,7 +4,10 @@ export type Locale = (typeof LOCALES)[number];
 
 const en = {
   title: "FACEIT Sidebar Rail",
-  subtitle: "Tune hover reveal without taking width away from FACEIT.",
+  subtitle: "Reveal the sidebar from the left edge without taking page width.",
+  version: "Version",
+  sectionSidebar: "Sidebar",
+  sectionHint: "Hint",
   enabledLabel: "Rail enabled",
   enabledDescription:
     "Keep FACEIT full width and reveal the sidebar from the left edge.",
@@ -14,6 +17,9 @@ const en = {
   hideDelayDescription:
     "How long the rail stays open after the pointer leaves.",
   hideDelayUnit: "ms",
+  hideDelayRangeError: "Enter a value from 0 to 2000.",
+  disabledCopy: "Turn on the rail to change these settings.",
+  resetDefaults: "Reset to defaults",
   storageFailed: "Settings could not be read or saved. Try again.",
 } as const;
 
@@ -22,8 +28,12 @@ export type MessageKey = keyof typeof en;
 export const messages: Record<Locale, Record<MessageKey, string>> = {
   en,
   ru: {
-    title: "FACEIT: боковая панель",
-    subtitle: "Настройте появление панели без потери ширины страницы.",
+    title: "FACEIT Sidebar Rail",
+    subtitle:
+      "Панель появляется у левого края, а FACEIT остаётся на всю ширину.",
+    version: "Версия",
+    sectionSidebar: "Сайдбар",
+    sectionHint: "Подсказка",
     enabledLabel: "Боковая панель включена",
     enabledDescription:
       "FACEIT остаётся на всю ширину; панель появляется у левого края.",
@@ -33,6 +43,9 @@ export const messages: Record<Locale, Record<MessageKey, string>> = {
     hideDelayDescription:
       "Сколько панель остаётся открытой после ухода указателя.",
     hideDelayUnit: "мс",
+    hideDelayRangeError: "Введите значение от 0 до 2000.",
+    disabledCopy: "Включите панель, чтобы изменить эти настройки.",
+    resetDefaults: "Восстановить значения по умолчанию",
     storageFailed:
       "Не удалось прочитать или сохранить настройки. Повторите попытку.",
   },

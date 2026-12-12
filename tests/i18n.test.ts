@@ -35,6 +35,23 @@ describe("popup i18n", () => {
     }
   });
 
+  it("keeps popup redesign keys in sync", () => {
+    const redesignKeys: MessageKey[] = [
+      "version",
+      "sectionSidebar",
+      "sectionHint",
+      "hideDelayRangeError",
+      "disabledCopy",
+      "resetDefaults",
+    ];
+
+    for (const key of redesignKeys) {
+      expect(keys).toContain(key);
+      expect(translate("en", key)).toBeTruthy();
+      expect(translate("ru", key)).toBeTruthy();
+    }
+  });
+
   it("has a translation for every referenced key", () => {
     const sources = [
       sourceFor("App.tsx"),

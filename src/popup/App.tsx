@@ -9,6 +9,12 @@ import {
   type Settings,
 } from "../shared/settings";
 
+import { Card } from "./components/Card";
+import { Footer } from "./components/Footer";
+import { Header } from "./components/Header";
+import { NumberField } from "./components/NumberField";
+import { SectionTitle } from "./components/SectionTitle";
+import { Switch } from "./components/Switch";
 import { detectLocale, translate, type Locale, type MessageKey } from "./i18n";
 
 type SettingsPatch = Partial<Omit<Settings, "version">>;
@@ -17,11 +23,14 @@ type AppProps = {
   locale?: Locale;
 };
 
+function ids(...values: Array<string | undefined>): string {
+  return values
+    .filter((value) => value !== undefined && value !== "")
+    .join(" ");
+}
+
 export function App({ locale }: AppProps): React.JSX.Element {
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
-  const [hideDelayDraft, setHideDelayDraft] = useState(
-    String(DEFAULT_SETTINGS.hideDelay),
-  );
   const [storageFailed, setStorageFailed] = useState(false);
 
   const activeLocale =
@@ -31,7 +40,6 @@ export function App({ locale }: AppProps): React.JSX.Element {
 
   const applyLoadedSettings = (loaded: Settings): void => {
     setSettings(loaded);
-    setHideDelayDraft(String(loaded.hideDelay));
   };
 
   useEffect(() => {
@@ -56,6 +64,11 @@ export function App({ locale }: AppProps): React.JSX.Element {
     };
   }, []);
 
+  useEffect(() => {
+    document.documentElement.lang = activeLocale;
+    document.title = translate(activeLocale, "title");
+  }, [activeLocale]);
+
   async function persist(patch: SettingsPatch): Promise<void> {
     try {
       applyLoadedSettings(await updateSettings(patch));
@@ -65,106 +78,127 @@ export function App({ locale }: AppProps): React.JSX.Element {
     }
   }
 
+  async function resetToDefaults(): Promise<void> {
+    // reset everything except the schema version; shared runtime stamps it
+    const resetPatch: SettingsPatch = {
+      enabled: DEFAULT_SETTINGS.enabled,
+      hint: DEFAULT_SETTINGS.hint,
+      hideDelay: DEFAULT_SETTINGS.hideDelay,
+    };
+
+    await persist(resetPatch);
+  }
+
+  const railDisabled = !settings.enabled;
+  const disabledCopyId = railDisabled ? "disabled-copy" : undefined;
+  const manifest = chrome.runtime.getManifest();
+  const version = manifest.version;
+  const iconSrc = chrome.runtime.getURL("icons/icon-32.png");
+
   return (
-    <main className="min-w-[300px] max-w-[360px] bg-surface p-4 text-ink">
-      <header className="mb-4">
-        <h1 className="text-base font-semibold leading-tight">{t("title")}</h1>
-        <p className="mt-1 text-sm leading-5 text-ink-muted">{t("subtitle")}</p>
-      </header>
+    <main className="popup-shell">
+      <Header
+        iconSrc={iconSrc}
+        subtitle={t("subtitle")}
+        title={t("title")}
+        version={version}
+        versionLabel={t("version")}
+      />
 
       <form
-        className="space-y-3"
+        className="popup-form"
         onSubmit={(event) => {
           event.preventDefault();
         }}
       >
-        <label className="flex cursor-pointer items-start gap-3 rounded-token border border-line bg-surface-raised p-3 transition-colors hover:bg-surface-hover">
-          <input
-            type="checkbox"
-            className="mt-0.5 h-4 w-4 shrink-0 accent-accent"
-            checked={settings.enabled}
-            aria-label={t("enabledLabel")}
-            aria-describedby="enabled-description"
-            onChange={(event) => {
-              void persist({ enabled: event.target.checked });
-            }}
-          />
-          <span className="min-w-0">
-            <span className="block text-sm font-medium">
-              {t("enabledLabel")}
-            </span>
-            <span
-              id="enabled-description"
-              className="mt-1 block text-xs leading-4 text-ink-muted"
-            >
-              {t("enabledDescription")}
-            </span>
-          </span>
-        </label>
+        <Card labelledBy="section-sidebar-title">
+          <SectionTitle id="section-sidebar-title">
+            {t("sectionSidebar")}
+          </SectionTitle>
 
-        <label className="flex cursor-pointer items-start gap-3 rounded-token border border-line bg-surface-raised p-3 transition-colors hover:bg-surface-hover">
-          <input
-            type="checkbox"
-            className="mt-0.5 h-4 w-4 shrink-0 accent-accent"
-            checked={settings.hint}
-            aria-label={t("hintLabel")}
-            aria-describedby="hint-description"
-            onChange={(event) => {
-              void persist({ hint: event.target.checked });
-            }}
-          />
-          <span className="min-w-0">
-            <span className="block text-sm font-medium">{t("hintLabel")}</span>
-            <span
-              id="hint-description"
-              className="mt-1 block text-xs leading-4 text-ink-muted"
-            >
-              {t("hintDescription")}
-            </span>
-          </span>
-        </label>
+          <div className="section-content">
+            <div className="setting-row">
+              <label className="setting-copy" htmlFor="rail-enabled">
+                <span className="setting-title">{t("enabledLabel")}</span>
+                <span className="setting-description" id="enabled-description">
+                  {t("enabledDescription")}
+                </span>
+              </label>
+              <Switch
+                checked={settings.enabled}
+                describedBy="enabled-description"
+                id="rail-enabled"
+                label={t("enabledLabel")}
+                onCheckedChange={(enabled) => {
+                  void persist({ enabled });
+                }}
+              />
+            </div>
 
-        <div className="rounded-token border border-line bg-surface-raised p-3">
-          <label htmlFor="hide-delay" className="block text-sm font-medium">
-            {t("hideDelayLabel")}
-          </label>
-          <p
-            id="hide-delay-description"
-            className="mt-1 text-xs leading-4 text-ink-muted"
-          >
-            {t("hideDelayDescription")}
-          </p>
-          <div className="mt-3 flex items-center gap-2">
-            <input
+            <NumberField
+              additionalDescribedBy={disabledCopyId}
+              ariaLabel={t("hideDelayLabel")}
+              description={t("hideDelayDescription")}
+              disabled={railDisabled}
+              errorMessage={t("hideDelayRangeError")}
               id="hide-delay"
-              type="number"
-              className="w-24 rounded-token-sm border border-line bg-surface px-2 py-1.5 text-sm text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-              min={HIDE_DELAY_RANGE.min}
+              label={t("hideDelayLabel")}
               max={HIDE_DELAY_RANGE.max}
-              step={50}
-              inputMode="numeric"
-              value={hideDelayDraft}
-              aria-describedby="hide-delay-description hide-delay-unit"
-              onChange={(event) => {
-                const rawValue = event.target.value;
-                setHideDelayDraft(rawValue);
-                if (rawValue === "") return;
-
-                const value = event.target.valueAsNumber;
-                if (!Number.isFinite(value)) return;
-                void persist({ hideDelay: value });
+              min={HIDE_DELAY_RANGE.min}
+              name="hideDelay"
+              onValueChange={(hideDelay) => {
+                void persist({ hideDelay });
               }}
-              onBlur={() => setHideDelayDraft(String(settings.hideDelay))}
+              step={50}
+              unit={t("hideDelayUnit")}
+              value={settings.hideDelay}
             />
-            <span id="hide-delay-unit" className="text-xs text-ink-muted">
-              {t("hideDelayUnit")}
-            </span>
           </div>
-        </div>
+        </Card>
+
+        <Card labelledBy="section-hint-title">
+          <SectionTitle id="section-hint-title">
+            {t("sectionHint")}
+          </SectionTitle>
+
+          <div className="section-content">
+            <div className="setting-row">
+              <label className="setting-copy" htmlFor="rail-hint">
+                <span className="setting-title">{t("hintLabel")}</span>
+                <span className="setting-description" id="hint-description">
+                  {t("hintDescription")}
+                </span>
+              </label>
+              <Switch
+                checked={settings.hint}
+                describedBy={ids("hint-description", disabledCopyId)}
+                disabled={railDisabled}
+                id="rail-hint"
+                label={t("hintLabel")}
+                onCheckedChange={(hint) => {
+                  void persist({ hint });
+                }}
+              />
+            </div>
+          </div>
+        </Card>
+
+        {railDisabled ? (
+          <p className="disabled-note" id="disabled-copy">
+            {t("disabledCopy")}
+          </p>
+        ) : null}
       </form>
 
+      <Footer
+        onReset={() => {
+          void resetToDefaults();
+        }}
+        resetLabel={t("resetDefaults")}
+      />
+
       {storageFailed ? (
-        <p role="alert" className="mt-3 text-xs leading-4 text-accent">
+        <p className="storage-error" id="storage-error" role="alert">
           {t("storageFailed")}
         </p>
       ) : null}
