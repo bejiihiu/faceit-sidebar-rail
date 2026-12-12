@@ -30,7 +30,7 @@ jobs:
       contents: read
     steps:
       - name: Checkout tag
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
@@ -110,7 +110,7 @@ jobs:
     if: ${{ !cancelled() && needs.gate.result == 'success' }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 1
 
@@ -145,7 +145,7 @@ jobs:
     if: ${{ !cancelled() && needs.gate.result == 'success' }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 1
 
@@ -175,7 +175,7 @@ jobs:
     if: ${{ !cancelled() && needs.gate.result == 'success' }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 1
 
@@ -209,7 +209,7 @@ jobs:
     if: ${{ !cancelled() && needs.gate.result == 'success' }}
     steps:
       - name: Checkout tag (full history for the push to main)
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
