@@ -352,7 +352,8 @@ describe("committed updates/ (served by GitHub Pages)", () => {
     const entry = addons[GECKO_ID] as { updates: Array<Record<string, unknown>> } | undefined;
     expect(entry).toBeTruthy();
     const update = entry?.updates[0];
-    const committed = String(update?.version ?? "");
+    const rawVersion: unknown = update?.version;
+    const committed = typeof rawVersion === "string" ? rawVersion : "";
     expect(committed).toMatch(/^\d+\.\d+\.\d+$/);
     expect(compareVersions(committed, VERSION)).toBeLessThanOrEqual(0);
     expect(update?.update_link).toBe(
