@@ -113,6 +113,49 @@ describe("coerceSettings exhaustive hostile-input fuzz", () => {
     expect(coerceSettings(proxyReturnsHostileStrings)).toEqual(DEFAULT_SETTINGS);
   });
 
+  it("never throws on throwing Proxy traps (get / ownKeys / revoked)", () => {
+    // every trap throws -> all fields fall back, migrate copy fails safe
+    const throwing = new Proxy(
+      {},
+      {
+        get(): never {
+          throw new Error("trap boom");
+        },
+        ownKeys(): never {
+          throw new Error("trap boom");
+        },
+      },
+    );
+    expect(() => coerceSettings(throwing)).not.toThrow();
+    expect(coerceSettings(throwing)).toEqual(DEFAULT_SETTINGS);
+    expect(() => migrateSettings(throwing)).not.toThrow();
+    expect(migrateSettings(throwing)).toEqual(DEFAULT_SETTINGS);
+
+    // only hideDelay throws -> valid sibling fields survive
+    const partialThrow = new Proxy(
+      { enabled: false, hint: false, hideDelay: 500 },
+      {
+        get(target, prop) {
+          if (prop === "hideDelay") throw new Error("hideDelay boom");
+          const value: unknown = Reflect.get(target, prop);
+          return value;
+        },
+      },
+    );
+    expect(coerceSettings(partialThrow)).toEqual({
+      ...DEFAULT_SETTINGS,
+      enabled: false,
+      hint: false,
+    });
+
+    // revoked proxy throws on Array.isArray / property access
+    const revocable = Proxy.revocable({}, {});
+    revocable.revoke();
+    expect(() => coerceSettings(revocable.proxy)).not.toThrow();
+    expect(coerceSettings(revocable.proxy)).toEqual(DEFAULT_SETTINGS);
+    expect(migrateSettings(revocable.proxy)).toEqual(DEFAULT_SETTINGS);
+  });
+
   it("handles frozen source objects without mutating them", () => {
     const source = Object.freeze({
       enabled: false,

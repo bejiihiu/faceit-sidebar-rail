@@ -55,6 +55,12 @@ export function translate(locale: Locale, key: MessageKey): string {
   return messages[locale][key];
 }
 
-export function detectLocale(language: string): Locale {
-  return language.toLowerCase().startsWith("ru") ? "ru" : "en";
+// accepts unknown on purpose: navigator.language can be missing in odd
+// embeddings, and a missing locale should mean English, never a crash.
+// translate() stays strict instead - keys are typed and locales are
+// validated here, so an invalid locale there is a programming error.
+export function detectLocale(language: unknown): Locale {
+  return typeof language === "string" && language.toLowerCase().startsWith("ru")
+    ? "ru"
+    : "en";
 }

@@ -155,23 +155,42 @@ describe("updateSettings merge semantics", () => {
     );
   });
 
-  it("CONCURRENT disjoint patches are last-writer-wins on whole object, not field-wise merge (verified current semantics)", async () => {
+  it("CONCURRENT disjoint patches merge via serialized updates (flipped from wave-1 clobber pin)", async () => {
     const mock = createChromeStorageMock();
     vi.stubGlobal("chrome", mock.chrome);
 
-    // Both reads happen before either write lands; each writes full settings + only its patch.
+    // Deliberate flip: wave-1 pinned last-writer-wins clobbering loudly;
+    // updateSettings now serializes read-modify-write in-process, so both
+    // disjoint patches must survive.
     await Promise.all([
       updateSettings({ enabled: false }),
       updateSettings({ hint: false }),
     ]);
 
     const stored = await getSettings();
-    // verified: disjoint concurrent patches can clobber; NOT per-field merged despite doc comment
-    const bothPatchesApplied = stored.enabled === false && stored.hint === false;
-    expect(bothPatchesApplied).toBe(false); // currently fails to merge both; would flip if shared layer adds transaction/merge
-    // honesty check on what actually happens in this run: one patch survived, the other was lost
-    expect(stored.enabled === false || stored.hint === false).toBe(true);
+    expect(stored.enabled).toBe(false);
+    expect(stored.hint).toBe(false);
     expect(mock.read(SETTINGS_KEY)).toEqual(stored);
+  });
+
+  it("updateSettings survives a throwing-Proxy patch (patch dropped, stored kept)", async () => {
+    const mock = createChromeStorageMock();
+    vi.stubGlobal("chrome", mock.chrome);
+
+    const hostilePatch = new Proxy(
+      {},
+      {
+        get(): never {
+          throw new Error("trap boom");
+        },
+        ownKeys(): never {
+          throw new Error("trap boom");
+        },
+      },
+    );
+    const result = await updateSettings(hostilePatch);
+    expect(result).toEqual(DEFAULT_SETTINGS);
+    expect(await getSettings()).toEqual(DEFAULT_SETTINGS);
   });
 
   it("CONCURRENT same-field patches: last write wins (call order in this mock), not merged", async () => {

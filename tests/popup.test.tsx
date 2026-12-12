@@ -28,7 +28,7 @@ beforeEach(() => {
   vi.stubGlobal("chrome", {
     ...mock.chrome,
     runtime: {
-      getManifest: () => ({ name: "FACEIT Sidebar Rail", version: "0.1.0" }),
+      getManifest: () => ({ name: "FACEIT Sidebar Rail", version: "1.0.0" }),
       getURL: (path: string) => `chrome-extension://test/${path}`,
     },
   });

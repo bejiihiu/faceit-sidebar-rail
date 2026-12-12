@@ -28,7 +28,7 @@ function stubChrome(initial: Record<string, unknown> = {}): void {
   vi.stubGlobal("chrome", {
     ...mock.chrome,
     runtime: {
-      getManifest: () => ({ name: "FACEIT Sidebar Rail", version: "0.1.0" }),
+      getManifest: () => ({ name: "FACEIT Sidebar Rail", version: "1.0.0" }),
       getURL: (path: string) => `chrome-extension://test/${path}`,
     },
   });
@@ -84,6 +84,25 @@ describe("popup states", () => {
       expect(delay.value).toBe(String(DEFAULT_SETTINGS.hideDelay)),
     );
     expect(storedSettings().hideDelay).toBe(DEFAULT_SETTINGS.hideDelay);
+  });
+
+  it("external change while focused preserves the active draft; blur restores the latest persisted value", async () => {
+    const user = userEvent.setup();
+    await renderEnglish();
+
+    const delay = delayInput();
+    await user.click(delay);
+    await user.clear(delay);
+    expect(delay.value).toBe("");
+
+    await mock.chrome.storage.sync.set({
+      [SETTINGS_KEY]: { ...DEFAULT_SETTINGS, hideDelay: 1500 },
+    });
+    expect(delay.value).toBe(""); // active edit not destroyed by external write
+
+    await user.tab();
+    await waitFor(() => expect(delay.value).toBe("1500"));
+    expect(storedSettings().hideDelay).toBe(1500);
   });
 
   it("handles empty + out-of-range drafts, shows error before clamping persists, clamps low and high on commit", async () => {
@@ -198,7 +217,7 @@ describe("popup states", () => {
         },
       },
       runtime: {
-        getManifest: () => ({ name: "FACEIT Sidebar Rail", version: "0.1.0" }),
+        getManifest: () => ({ name: "FACEIT Sidebar Rail", version: "1.0.0" }),
         getURL: (path: string) => `chrome-extension://test/${path}`,
       },
     });

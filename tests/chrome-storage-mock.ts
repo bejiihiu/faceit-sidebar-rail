@@ -1,4 +1,7 @@
-// Chrome storage is mocked in tests only; production code always talks to chrome.storage.sync.
+// Chrome APIs are mocked in tests only; production code always talks to the
+// real chrome.* surface. The runtime stub mirrors the two read-only calls the
+// popup header uses (manifest version + icon URL) so popup tests render the
+// same header as a real extension page; individual tests may override it.
 
 export type StorageChange = {
   oldValue?: unknown;
@@ -45,8 +48,17 @@ export function createChromeStorageMock(initial: Record<string, unknown> = {}) {
     },
   };
 
+  const runtime = {
+    getManifest(): { version: string } {
+      return { version: "1.0.0" };
+    },
+    getURL(path: string): string {
+      return path;
+    },
+  };
+
   return {
-    chrome: { storage },
+    chrome: { storage, runtime },
     read(key: string): unknown {
       return data.get(key);
     },

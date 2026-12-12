@@ -20,8 +20,8 @@ is `#ff5b00`, hover `#ff7433`, wash `rgba(255, 91, 0, 0.14)`, and errors use `#f
 Tailwind v4 `@theme inline` maps semantic tokens including `surface`, `surface-raised`,
 `surface-hover`, `line`, `line-strong`, `ink`, `ink-muted`, `ink-inverse`, `accent`, `accent-hover`,
 `accent-wash`, `danger`, radii, `font-sans`, `font-mono`, and `ease-rail`. Content reads the same
-`--rail-*` custom properties. The revealed rail contract uses `--faceit-rail-width: 224px` when the
-rail team ships it; no rail rendering is claimed here.
+`--rail-*` custom properties. The revealed rail width travels as `--faceit-rail-width`, measured
+from the real sidebar by the engine with a `224px` fallback.
 
 ## Popup
 
@@ -92,20 +92,24 @@ the page uses the real built popup JS + CSS with a test shim. No screenshot arti
 
 ## Content surfaces
 
-Content CSS contains no Tailwind output and no visual hiding yet. It currently adds a real
-`prefers-reduced-motion` scaffold rule gated by `[data-faceit-rail="on"]` for sidebar transitions.
-Root `data-faceit-rail="off"` must return FACEIT to its shipped layout when rail CSS is added.
-Root `data-faceit-rail-hint="on"` should show hint only when `data-faceit-rail="on"`. Overlay z-index
-is reserved below FACEIT's dialog layer (`999`); token `--rail-z: 900`. Rail width should consume
-`--faceit-rail-width`, not introduce per-size classes. Sidebar remains in DOM.
+Content CSS contains no Tailwind output. The shipped rail stylesheet is gated on
+`html[data-faceit-rail="on"]` and keys off the engine-tagged `data-faceit-rail-shell` /
+`data-faceit-rail-wrapper` / `data-faceit-rail-open` attributes: the shell grid collapses its
+first track to `0` so `main` keeps full width, and the wrapper becomes a fixed off-canvas overlay
+(`translateX(-100%)` closed, `translateX(0)` open, `width: var(--faceit-rail-width, 224px)`,
+z-index 990, below FACEIT's dialog layer `999`). Root `data-faceit-rail="off"` (or removing the
+tags on disable) returns FACEIT to its shipped layout. The hint is a shadow-DOM host (z-index
+989) rendered only when enabled + hint + sidebar exist, and removed otherwise. The sidebar
+element itself always stays in the DOM; only extension-owned attributes are rewritten, and the
+engine restores their original values on teardown.
 
 ## Motion
 
 Popup uses short transform + color transitions on interactive controls; no decorative animation;
-reduced-motion disables transitions. Rail team should use short transform-based slide (not
-width/layout animation), honor `prefers-reduced-motion`, honor `hideDelay`, and keep closed-state
-`translateX` + open-state `translateX(0)`. Current scaffold does not claim transforms or hover timing
-are implemented for the FACEIT rail itself.
+reduced-motion disables transitions. The rail itself slides with a short transform transition
+(180ms, not width/layout animation) between closed `translateX(-100%)` and open `translateX(0)`,
+honors `prefers-reduced-motion` (transition removed) and `hideDelay` (close timer re-checked
+against the pointer/focus inside-union at fire time).
 
 ## Icons
 

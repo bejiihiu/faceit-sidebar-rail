@@ -318,7 +318,6 @@ describe("emitted content + stylesheet + popup contracts", () => {
       for (const api of [
         "chrome.tabs",
         "chrome.scripting",
-        "chrome.runtime",
         "chrome.webRequest",
         "chrome.cookies",
         "chrome.identity",
@@ -327,11 +326,20 @@ describe("emitted content + stylesheet + popup contracts", () => {
         expect(text, `${rel} ${api}`).not.toContain(api);
       }
 
-      // chrome.* allowlist: only chrome.storage
+      // chrome.* allowlist: storage everywhere, plus exactly the two
+      // read-only runtime helpers the popup header needs (manifest version
+      // + extension icon URL). getManifest/getURL expose no page data and
+      // need no permission; every other runtime member stays forbidden,
+      // including bare/aliased chrome.runtime access.
+      expect(text, `${rel} chrome.runtime.uses`).not.toMatch(
+        /chrome\.runtime(?!\.(?:getManifest|getURL)\b)/,
+      );
       const chromeUses = [...text.matchAll(/\bchrome\.([A-Za-z0-9_]+)/g)].flatMap((m) =>
         m[1] ? [m[1]] : [],
       );
-      for (const namespace of chromeUses) expect(namespace).toBe("storage");
+      for (const namespace of chromeUses) {
+        expect(["storage", "runtime"], `${rel} ${namespace}`).toContain(namespace);
+      }
     }
   });
 });

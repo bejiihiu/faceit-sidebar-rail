@@ -141,7 +141,12 @@ describe("popup i18n", () => {
     expect(detectLocale("ru_RU")).toBe("ru"); // startsWith("ru") after lowercasing
     expect(detectLocale("fr")).toBe("en");
     expect(detectLocale("")).toBe("en");
-    expect(detectLocale("undefined")).toBe("en"); // string form; actual undefined verified separately
+    expect(detectLocale("undefined")).toBe("en"); // string form
+    // missing/odd embedding values must mean English, never a crash
+    expect(detectLocale(undefined)).toBe("en");
+    expect(detectLocale(null)).toBe("en");
+    expect(detectLocale(42)).toBe("en");
+    expect(detectLocale({})).toBe("en");
     expect(detectLocale("ru_RU.UTF-8")).toBe("ru");
     expect(detectLocale("ru-RU,ru;q=0.9")).toBe("ru");
     expect(detectLocale("en-US,en;q=0.9")).toBe("en");

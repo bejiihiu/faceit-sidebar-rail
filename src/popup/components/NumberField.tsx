@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState, type ReactElement } from "react";
+import { useState, type ReactElement } from "react";
+
+import { clampInt } from "../../shared/clamp";
 
 const HIDE_DELAY_STEP = 50;
 
@@ -21,12 +23,10 @@ type NumberFieldProps = {
 
 type DraftStatus = "empty" | "invalid" | "out-of-range" | "ok";
 
-function clamp(value: number, min: number, max: number): number {
-  return Math.min(max, Math.max(min, value));
-}
-
+// shared clamp does the rounding + range math; fallback is min here since
+// callers only hand us finite numbers (persisted ints or checked parses)
 function normalize(value: number, min: number, max: number): number {
-  return clamp(Math.round(value), min, max);
+  return clampInt(value, { min, max }, min);
 }
 
 function draftStatus(
@@ -67,15 +67,21 @@ export function NumberField({
 }: NumberFieldProps): ReactElement {
   const [draft, setDraft] = useState(String(value));
   const [badInput, setBadInput] = useState(false);
-  const editingRef = useRef(false);
+  const [editing, setEditing] = useState(false);
+  const [prevValue, setPrevValue] = useState(value);
 
   const descriptionId = `${id}-description`;
   const unitId = `${id}-unit`;
   const errorId = `${id}-error`;
 
-  useEffect(() => {
-    if (!editingRef.current) setDraft(String(value));
-  }, [value]);
+  // sync the draft from the persisted value during render, not in an
+  // effect: an effect would leave the old draft visible for a frame after
+  // an external change (and racing readers see stale text). While the
+  // user is editing, their draft is preserved untouched.
+  if (value !== prevValue) {
+    setPrevValue(value);
+    if (!editing) setDraft(String(value));
+  }
 
   const status = draftStatus(draft, min, max, badInput);
   const hasError =
@@ -122,7 +128,7 @@ export function NumberField({
     const trimmed = draft.trim();
     const parsed = Number(trimmed);
     const current = trimmed !== "" && Number.isFinite(parsed) ? parsed : value;
-    const base = clamp(current, min, max);
+    const base = normalize(current, min, max);
     const nextValue = normalize(base + direction * step, min, max);
 
     setDraft(String(nextValue));
@@ -159,7 +165,7 @@ export function NumberField({
             min={min}
             name={name}
             onBlur={(event) => {
-              editingRef.current = false;
+              setEditing(false);
               commitRaw(
                 event.currentTarget.value,
                 event.currentTarget.validity.badInput,
@@ -183,7 +189,7 @@ export function NumberField({
               }
             }}
             onFocus={() => {
-              editingRef.current = true;
+              setEditing(true);
             }}
             onKeyDown={(event) => {
               if (event.key === "ArrowUp") {

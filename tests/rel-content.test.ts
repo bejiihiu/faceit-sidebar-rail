@@ -280,6 +280,9 @@ describe("getSettings failure + content rejection swallowing", () => {
 });
 
 describe("documentElement absent + DOMContentLoaded fallback", () => {
+  // MV3 document_start guarantees documentElement exists (body/head may be
+  // null), so this jsdom removal is harsher than production; the engine
+  // still recovers by applying root state once the root appears.
   it("documentElement absent: schedules DOMContentLoaded; applies once when root appears; attrs + width correct", async () => {
     const originalRoot = document.documentElement;
     const originalBodyHTML = document.body?.innerHTML ?? "";
@@ -365,9 +368,13 @@ describe("chrome.storage changes mid-init ordering", () => {
     expect(railRootValue()).toBe(RAIL_OFF);
     expect(hintValue()).toBe(RAIL_OFF);
 
-    // don't release stale read; avoid polluting this test; separate test verifies what happens then
+    // releasing the stale read afterwards must not overwrite the newer change:
+    // index.ts subscribes before reading and ignores the initial result once
+    // a change has been seen
     releaseGet?.({});
     await flush();
+    expect(railRootValue()).toBe(RAIL_OFF);
+    expect(hintValue()).toBe(RAIL_OFF);
   });
 });
 

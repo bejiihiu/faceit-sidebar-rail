@@ -15,5 +15,3 @@ export const RAIL_WIDTH_PX = 224;
 
 export const RAIL_ON = "on";
 export const RAIL_OFF = "off";
-
-export type RailState = typeof RAIL_ON | typeof RAIL_OFF;

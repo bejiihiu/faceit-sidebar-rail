@@ -3,20 +3,18 @@
 ## Product scope
 
 FACEIT Sidebar Rail is a Manifest V3 browser extension for Edge/Chromium. On matching FACEIT pages,
-FACEIT keeps its full width; the left sidebar is intended to become an overlay revealed by hovering
-the left edge. A thin edge hint can show where to point. Settings are available in a React toolbar
-popup. Both English and Russian are supported.
+FACEIT keeps its full width; the left sidebar becomes an overlay revealed by hovering the left edge
+(or keyboard-focusing into it) and closes after `hideDelay`. A thin edge hint shows where to point.
+Settings are available in a React toolbar popup. Both English and Russian are supported.
 
-**Implemented in this foundation:** MV3 manifest + two-build pipeline; generated icons; localized
-extension name/description; shared validated settings; content-script initialization + subscription;
-root attribute + width + hint contract; React popup settings shell; popup `en`/`ru`; tests; packaging;
-documentation.
-
-**Not implemented here:** hover state machine; FACEIT DOM wrapping; sidebar transforms; hint rendering;
-rail CSS; portaled-popup detection; mutation observation; live browser verification. The content
-stylesheet currently contains a minimal `prefers-reduced-motion` scaffold rule. No claim is made that
-the sidebar actually slides in/out yet. `hideDelay`, `hint`, `enabled`, and `RAIL_HINT_ATTR` are ready
-for the rail agent; `hideDelay` is not consumed by this foundation.
+**Implemented:** MV3 manifest + two-build pipeline; generated icons; localized extension
+name/description; shared validated settings; the full rail engine (discovery/tagging, hover/focus
+state machine, portaled-popup inside-union, hide-delay timer, shadow-DOM hint, `MutationObserver`
+remounts, disabled/destroy restore) with overlay CSS; the redesigned React popup; tests; packaging;
+documentation. Live verification injected the built `dist/` into real FACEIT pages via the browser
+and measured grid/transform/hint/restore behavior. Loading unpacked in Edge still requires the
+user's own action in `edge://extensions` - the build cannot perform that step, and no claim is
+made that it was done by automation.
 
 ## Stack decision
 
@@ -89,25 +87,31 @@ scripts/build.mjs adds manifest.json; verifies referenced files + PNG + locales
 clamped by shared validation to integer milliseconds `0..2000`. Browser sync persists according to
 Edge profile policy; `chrome.storage.sync` is still the only extension storage path.
 
-**Content:** registers `onSettingsChanged`, reads `getSettings`, sets `data-faceit-rail="on|off"`
-from `enabled`, `data-faceit-rail-hint="on|off"` from `hint`, and sets `--faceit-rail-width` to
-`224px`. On FACEIT `/store`, absence of `aside[data-slot="sidebar"]` is harmless because this
-foundation does not query or modify FACEIT DOM. Silent no-op on pages without a sidebar remains a
-contract for the rail agent.
+**Content:** `src/content/index.ts` subscribes via `onSettingsChanged` before reading
+`getSettings` (a change arriving during the initial read wins over the stale result) and delegates
+to `createRailEngine` in `src/content/rail-engine.ts`. The engine sets `data-faceit-rail="on|off"`
+from `enabled`, `data-faceit-rail-hint="on|off"` from `hint`, and `--faceit-rail-width` (measured
+from the real sidebar when available, fallback `224px`). It discovers
+`aside[data-slot="sidebar"]` -> parent wrapper -> first grid/flex ancestor containing `main`,
+tags wrapper/shell with extension-owned attributes, and on `/store` (no sidebar) stays a silent
+no-op. If `<html>` does not exist yet when settings land, a one-shot `DOMContentLoaded` retry
+applies the owed root state exactly once (MV3 `document_start` normally guarantees
+`documentElement`, but the engine does not depend on it).
 
 **Rail contract:** `src/shared/rail.ts` exports `RAIL_ROOT_ATTR`, `RAIL_OFF`, `RAIL_ON`,
-`RAIL_WIDTH_VAR`, `RAIL_WIDTH_PX`, `RAIL_HINT_ATTR`, and `RailState`. The content stylesheet does
-not leak Tailwind into FACEIT. The `prefers-reduced-motion` scaffold kills sidebar transition when
-root `data-faceit-rail="on"`; rail-team CSS/JS must honor reduced motion on wrapper transforms too.
+`RAIL_WIDTH_VAR`, `RAIL_WIDTH_PX`, and `RAIL_HINT_ATTR`. The content stylesheet does not leak
+Tailwind into FACEIT; it keys off the engine-tagged `data-faceit-rail-*` attributes (z-index 990,
+below FACEIT's 999 dialog layer) and kills transitions under `prefers-reduced-motion`.
 
 **Matching:** `https://www.faceit.com/*`, `https://faceit.com/*`. **Permissions:** `storage` only.
 **Run time:** `document_start`. **Content output:** classic script `content.js`, not `type=module`.
 **Overlay reserved z-index:** below 999. **Forbidden selectors:** hashed per-deploy classes. **Stable
 selectors:** `aside[data-slot="sidebar"]`, `sidebar-header`, `sidebar-content`, `sidebar-footer`, and
-structural relations; wrapper = `aside.parentElement`; shell contains `main`. The app shell grid/flex
-will need collapsing its first track to full width without removing DOM. `/store` may have no
-sidebar. Portaled `[role="dialog"]` panels can sit outside `aside`; rail-team auto-close must treat
-pointers inside open relevant portals as inside. FACEIT dialog layer z-index is 999.
+structural relations; wrapper = `aside.parentElement`; shell contains `main`. The engine collapses
+the app-shell grid's first track to `0` without removing DOM (CSS gated on
+`html[data-faceit-rail="on"]`). `/store` may have no sidebar and is a silent no-op. Portaled
+`[role="dialog"]` panels can sit outside `aside`; auto-close treats pointers/focus inside open
+relevant portals as inside. FACEIT dialog layer z-index is 999.
 
 ## Schema reconciliation
 
@@ -120,11 +124,11 @@ ignored. `version` remains `1`; ordered `migrations`, `migrateSettings`, `coerce
 
 ## Explicit boundaries
 
-- Rail-engine team owns `src/content/rail-engine` / `src/content/rail`, hover open/close, timing,
-  `hideDelay`, DOM tagging, observer, hint UI, portaled-popup checks, a11y refinements, and rail CSS.
-  It consumes shared settings + `src/shared/rail.ts`; it should not create another source of truth.
-- Popup-design team owns visual polish, component refinement, design-system alignment, and a full
-  a11y/design audit. Current labels, descriptions, clamping, persistence, and `en/ru` wiring work.
-- `src/shared` additions should be new files; contracts here should not be rewritten.
-- Content currently does not hide FACEIT's sidebar, shift content, render hints, or apply rail
-  positioning. Do not infer those from the root attr until rail CSS + engine land.
+- The rail engine (`src/content/rail-engine.ts`, `src/content/content.css`) owns hover open/close,
+  `hideDelay` timing, DOM tagging, observer remounts, hint UI, and portaled-popup checks. It
+  consumes shared settings + `src/shared/rail.ts` and must not create another source of truth.
+- The popup (`src/popup/`) owns the settings UI and design system. It reads/writes only through
+  shared `getSettings()` / `updateSettings()` / `onSettingsChanged()`; its only direct `chrome.*`
+  use outside storage is the read-only `chrome.runtime.getManifest` / `getURL` header version/icon.
+- `src/shared` additions should be new files; contracts here should not be rewritten casually.
+  The shared integer clamp lives in `src/shared/clamp.ts`.

@@ -98,7 +98,10 @@ describe("popup render + persisted state", () => {
       expect(checkbox(messages.en.enabledLabel).checked).toBe(false),
     );
     expect(checkbox(messages.en.hintLabel).checked).toBe(false);
-    expect(spinbutton(messages.en.hideDelayLabel).value).toBe("500");
+    // draft syncs from the loaded value in an effect after first paint
+    await waitFor(() =>
+      expect(spinbutton(messages.en.hideDelayLabel).value).toBe("500"),
+    );
   });
 
   it("recovers malformed stored values through shared runtime validation", async () => {
@@ -259,11 +262,34 @@ describe("hideDelay editing + clamping", () => {
       ["0500", 500],
     ];
 
+    // redesigned NumberField contract (adapted from wave-1 immediate clamp):
+    // in-range values persist on change; out-of-range drafts show an error
+    // and only persist clamped on blur/Enter. Same cases, same end states.
     for (const [raw, expected] of cases) {
+      const numeric = Number(raw);
+      const inRange =
+        Number.isFinite(numeric) &&
+        numeric >= HIDE_DELAY_RANGE.min &&
+        numeric <= HIDE_DELAY_RANGE.max;
+      const storedBefore = storedSettings().hideDelay;
+
       fireEvent.change(delay, { target: { value: raw } });
-      await waitFor(() =>
-        expect(storedSettings().hideDelay, raw).toBe(expected),
-      );
+
+      if (inRange) {
+        await waitFor(() =>
+          expect(storedSettings().hideDelay, raw).toBe(expected),
+        );
+        // blur canonicalizes the raw draft (e.g. "-0" -> "0") even when the
+        // persisted value did not change and no sync effect fired
+        fireEvent.blur(delay);
+      } else {
+        expect(storedSettings().hideDelay, raw).toBe(storedBefore);
+        expect(delay.getAttribute("aria-invalid"), raw).toBe("true");
+        fireEvent.blur(delay);
+        await waitFor(() =>
+          expect(storedSettings().hideDelay, raw).toBe(expected),
+        );
+      }
       await waitFor(() => expect(delay.value, raw).toBe(String(expected)));
     }
   });
@@ -349,46 +375,63 @@ describe("hideDelay editing + clamping", () => {
     await waitFor(() => expect(storedSettings().hideDelay).toBe(500));
     await waitFor(() => expect(delay.value).toBe("500"));
 
+    // out-of-range draft: error shown, nothing persisted until blur commits clamped
     fireEvent.change(delay, { target: { value: "99999999999999999999999" } });
+    expect(delay.getAttribute("aria-invalid")).toBe("true");
+    expect(storedSettings().hideDelay).toBe(500);
+    fireEvent.blur(delay);
     await waitFor(() => expect(storedSettings().hideDelay).toBe(2000));
     await waitFor(() => expect(delay.value).toBe("2000"));
   });
 
-  it("external change while editing: incoming persisted value replaces draft; onBlur restores currently persisted not stale closure", async () => {
+  it("external change while editing: active draft is preserved; blur restores latest persisted for empty edits and commits clamped numeric edits", async () => {
     const user = userEvent.setup();
     await renderReady();
     const delay = spinbutton(messages.en.hideDelayLabel);
 
+    // redesigned contract (adapted from wave-1 replace-draft): an external
+    // write must not destroy an active edit, so the empty draft survives;
+    // blur then restores the latest persisted value, not a stale closure
+    await user.click(delay); // focus: editing starts
     await user.clear(delay);
-    // external context writes 1500 while local draft is empty
     await mock.chrome.storage.sync.set({
       [SETTINGS_KEY]: { ...DEFAULT_SETTINGS, hideDelay: 1500 },
     });
+    expect(delay.value).toBe(""); // draft preserved, not clobbered
+    await user.tab(); // blur with empty draft restores latest persisted
     await waitFor(() => expect(delay.value).toBe("1500"));
+    expect(storedSettings().hideDelay).toBe(1500);
 
-    // edit then external change then blur
+    // out-of-range numeric draft survives an external write, then blur
+    // commits it clamped (the user's edit wins over the external value)
+    await user.click(delay);
     await user.clear(delay);
-    await user.type(delay, "500"); // persists 500 locally first
+    await user.type(delay, "9999");
+    expect(delay.value).toBe("9999");
+    // incremental in-range keystrokes persisted (9/99/999); the out-of-range
+    // final keystroke is draft-only until blur commits it clamped
+    expect(storedSettings().hideDelay).toBe(999);
     await mock.chrome.storage.sync.set({
       [SETTINGS_KEY]: { ...DEFAULT_SETTINGS, hideDelay: 1750 },
     });
-    await waitFor(() => expect(delay.value).toBe("1750"));
+    expect(delay.value).toBe("9999"); // still preserved while editing
     await user.tab();
-    await waitFor(() => expect(delay.value).toBe("1750"));
-    expect(storedSettings().hideDelay).toBe(1750);
+    await waitFor(() => expect(storedSettings().hideDelay).toBe(2000));
+    await waitFor(() => expect(delay.value).toBe("2000"));
 
-    // invalid local edit + blur restores latest persisted, not value captured at mount
+    // empty edit + blur restores latest persisted, not value captured at mount
+    await user.click(delay);
     await user.clear(delay);
     await mock.chrome.storage.sync.set({
       [SETTINGS_KEY]: { ...DEFAULT_SETTINGS, hideDelay: 750 },
     });
-    await waitFor(() => expect(delay.value).toBe("750"));
-    await user.clear(delay);
+    expect(delay.value).toBe("");
     fireEvent.blur(delay);
     await waitFor(() => expect(delay.value).toBe("750"));
+    expect(storedSettings().hideDelay).toBe(750);
   });
 
-  it("external change while editing invalid NaN + onBlur restores persisted value", async () => {
+  it("empty edit + onBlur restores persisted value", async () => {
     render(<App locale="en" />);
     const delay = spinbutton(messages.en.hideDelayLabel);
     await waitFor(() => expect(delay.value).toBe(String(DEFAULT_SETTINGS.hideDelay)));
@@ -415,9 +458,10 @@ describe("aria wiring + keyboard", () => {
       const description = document.getElementById(descriptionId);
       expect(description?.textContent).toBe(t[descriptionKey]);
 
-      // wrapping <label> includes visible text; clicking visible text toggles
+      // redesigned rows use a sibling <label htmlFor> instead of a wrapping
+      // label; clicking the visible text still toggles via htmlFor association
       const checkedBefore = el.checked;
-      const visibleLabel = el.closest("label");
+      const visibleLabel = document.querySelector(`label[for="${el.id}"]`);
       expect(visibleLabel?.textContent).toContain(t[labelKey]);
       await user.click(screen.getByText(t[labelKey], { selector: "span" }));
       expect(el.checked).toBe(!checkedBefore);
@@ -425,7 +469,7 @@ describe("aria wiring + keyboard", () => {
     }
   });
 
-  it("tab order: enabled -> hint -> hide-delay; no keyboard command; no extra focusables in popup form", async () => {
+  it("tab order: enabled -> hide-delay -> hint (redesigned layout); no keyboard command; reset reachable after hint", async () => {
     const user = userEvent.setup();
     await renderReady();
     const t = messages.en;
@@ -434,12 +478,18 @@ describe("aria wiring + keyboard", () => {
     const hint = checkbox(t.hintLabel);
     const delay = spinbutton(t.hideDelayLabel);
 
+    // DOM order in the redesigned popup is Sidebar card (enabled, delay),
+    // then Hint card (hint), then the footer reset button
     await user.tab();
     expect(document.activeElement).toBe(enabled);
     await user.tab();
+    expect(document.activeElement).toBe(delay);
+    await user.tab();
     expect(document.activeElement).toBe(hint);
     await user.tab();
-    expect(document.activeElement).toBe(delay);
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: t.resetDefaults }),
+    );
   });
 
   it("checkbox keyboard: Space toggles; Enter doesn't toggle native checkbox + doesn't submit", async () => {
@@ -554,11 +604,12 @@ describe("storageFailed error + recovery + concurrent patches", () => {
     await renderReady();
     const t = messages.en;
 
-    // serialized quick toggles merge
-    await userEvent.setup().click(checkbox(t.enabledLabel));
-    await waitFor(() => expect(storedSettings().enabled).toBe(false));
+    // serialized quick toggles merge; hint goes first because the redesign
+    // disables hint under master-off, so it cannot be toggled afterwards
     await userEvent.setup().click(checkbox(t.hintLabel));
     await waitFor(() => expect(storedSettings().hint).toBe(false));
+    await userEvent.setup().click(checkbox(t.enabledLabel));
+    await waitFor(() => expect(storedSettings().enabled).toBe(false));
     expect(storedSettings()).toEqual({
       ...DEFAULT_SETTINGS,
       enabled: false,
@@ -577,19 +628,19 @@ describe("storageFailed error + recovery + concurrent patches", () => {
     expect(el.checked).toBe(true);
   });
 
-  it("two truly concurrent disjoint toggles currently clobber each other (last writer wins whole object)", async () => {
+  it("two truly concurrent disjoint toggles merge via serialized updates (flipped from wave-1 clobber pin)", async () => {
     await renderReady();
     const t = messages.en;
 
-    // Fire both changes in the same tick; both reads happen before either write lands.
+    // Deliberate flip: wave-1 pinned whole-object clobbering loudly;
+    // updateSettings now serializes read-modify-write, so both survive.
     fireEvent.click(checkbox(t.enabledLabel));
     fireEvent.click(checkbox(t.hintLabel));
     await new Promise((resolve) => setTimeout(resolve, 50));
 
     const stored = storedSettings();
-    // verified finding, not assumed: disjoint concurrent patches can lose one field
-    expect(stored.enabled === false && stored.hint === false).toBe(false);
-    expect(stored.enabled === false || stored.hint === false).toBe(true);
+    expect(stored.enabled).toBe(false);
+    expect(stored.hint).toBe(false);
   });
 });
 

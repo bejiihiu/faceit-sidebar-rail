@@ -7,6 +7,8 @@
  * single gate: it never throws and always returns a usable object.
  */
 
+import { clampInt } from "./clamp";
+
 export const SETTINGS_KEY = "settings";
 
 /** Bump this and register a step in `migrations` whenever a stored field changes meaning. */
@@ -48,36 +50,42 @@ type Migration = {
 const migrations: readonly Migration[] = [];
 
 function isRecord(value: unknown): value is RawSettings {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
+  try {
+    return typeof value === "object" && value !== null && !Array.isArray(value);
+  } catch {
+    return false; // revoked proxies throw on Array.isArray - treat as junk
+  }
 }
 
-function clampInt(
-  value: unknown,
-  range: { min: number; max: number },
-  fallback: number,
-): number {
-  let parsed: number;
-  if (typeof value === "number") parsed = value;
-  else if (typeof value === "string" && value.trim() !== "")
-    parsed = Number(value);
-  else return fallback;
+// hostile inputs can throw from property traps; every read at the trust
+// boundary goes through here so coerce/migrate really never throw
+function safeGet(source: RawSettings, key: string): unknown {
+  try {
+    return source[key];
+  } catch {
+    return undefined;
+  }
+}
 
-  if (!Number.isFinite(parsed)) return fallback;
-  return Math.min(range.max, Math.max(range.min, Math.round(parsed)));
+function safeCopy(raw: RawSettings): RawSettings {
+  try {
+    return { ...raw };
+  } catch {
+    return {};
+  }
 }
 
 export function coerceSettings(raw: unknown): Settings {
   const source = isRecord(raw) ? raw : {};
+  const enabled = safeGet(source, "enabled");
+  const hint = safeGet(source, "hint");
   return {
     version: SETTINGS_VERSION,
     enabled:
-      typeof source.enabled === "boolean"
-        ? source.enabled
-        : DEFAULT_SETTINGS.enabled,
-    hint:
-      typeof source.hint === "boolean" ? source.hint : DEFAULT_SETTINGS.hint,
+      typeof enabled === "boolean" ? enabled : DEFAULT_SETTINGS.enabled,
+    hint: typeof hint === "boolean" ? hint : DEFAULT_SETTINGS.hint,
     hideDelay: clampInt(
-      source.hideDelay,
+      safeGet(source, "hideDelay"),
       HIDE_DELAY_RANGE,
       DEFAULT_SETTINGS.hideDelay,
     ),
@@ -89,8 +97,9 @@ export function coerceSettings(raw: unknown): Settings {
  * is treated as legacy (version 0) and simply coerced, which is what a first-run install sees.
  */
 export function migrateSettings(raw: unknown): Settings {
-  let data: RawSettings = isRecord(raw) ? { ...raw } : {};
-  let version = typeof data.version === "number" ? data.version : 0;
+  let data: RawSettings = isRecord(raw) ? safeCopy(raw) : {};
+  const rawVersion = safeGet(data, "version");
+  let version = typeof rawVersion === "number" ? rawVersion : 0;
 
   for (const step of migrations) {
     if (version >= step.to) continue;
@@ -104,20 +113,51 @@ export function migrateSettings(raw: unknown): Settings {
 async function readStorage(): Promise<unknown> {
   const stored: unknown = await chrome.storage.sync.get(SETTINGS_KEY);
   if (!isRecord(stored)) return undefined;
-  return stored[SETTINGS_KEY];
+  return safeGet(stored, SETTINGS_KEY);
 }
 
 export async function getSettings(): Promise<Settings> {
   return migrateSettings(await readStorage());
 }
 
-/** Merges a partial change into what is stored now, so two controls never clobber each other. */
-export async function updateSettings(
+async function applySettingsPatch(
   patch: Partial<Omit<Settings, "version">>,
 ): Promise<Settings> {
-  const next = coerceSettings({ ...(await getSettings()), ...patch });
+  // a hostile patch object can throw on spread just like stored junk can
+  let patchCopy: RawSettings = {};
+  try {
+    patchCopy = { ...patch };
+  } catch {
+    patchCopy = {};
+  }
+  const next = coerceSettings({ ...(await getSettings()), ...patchCopy });
   await chrome.storage.sync.set({ [SETTINGS_KEY]: next });
   return next;
+}
+
+// In-process promise chain serializes read-modify-write cycles, so two
+// patches fired in the same tick merge instead of clobbering each other.
+// ponytail: per-context lock only - two different extension contexts (popup
+// vs another popup) can still race; chrome.storage has no transaction API,
+// upgrade path would be a background-owned write queue if that ever matters.
+let updateChain: Promise<void> = Promise.resolve();
+
+/**
+ * Merges a partial change into what is stored now. Concurrent calls from this
+ * context are serialized, so disjoint patches merge; same-field patches are
+ * last-writer-wins in call order.
+ */
+export function updateSettings(
+  patch: Partial<Omit<Settings, "version">>,
+): Promise<Settings> {
+  const run = updateChain.then(() => applySettingsPatch(patch));
+  // keep the chain alive after a rejection so one failed write doesn't jam
+  // every later update; the caller still sees its own rejection via `run`
+  updateChain = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  return run;
 }
 
 /**

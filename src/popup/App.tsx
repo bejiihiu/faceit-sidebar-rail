@@ -91,9 +91,21 @@ export function App({ locale }: AppProps): React.JSX.Element {
 
   const railDisabled = !settings.enabled;
   const disabledCopyId = railDisabled ? "disabled-copy" : undefined;
-  const manifest = chrome.runtime.getManifest();
-  const version = manifest.version;
-  const iconSrc = chrome.runtime.getURL("icons/icon-32.png");
+  // the runtime helpers are always present in a real extension page, but
+  // rendering must not crash where they are absent (plain web preview,
+  // tests without a runtime stub). Fall back to a relative icon path +
+  // empty version there; Edge behaviour is unchanged because the runtime
+  // branch always wins.
+  let version = "";
+  let iconSrc = "icons/icon-32.png";
+  if (
+    typeof chrome !== "undefined" &&
+    typeof chrome.runtime.getManifest === "function" &&
+    typeof chrome.runtime.getURL === "function"
+  ) {
+    version = chrome.runtime.getManifest()?.version ?? "";
+    iconSrc = chrome.runtime.getURL("icons/icon-32.png");
+  }
 
   return (
     <main className="popup-shell">

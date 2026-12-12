@@ -120,15 +120,20 @@ describe("forbidden patterns in shipped source (src + scripts)", () => {
     }
   });
 
-  it("chrome API allowlist in src: chrome.storage only; no tabs/scripting/runtime/webRequest/cookies/identity/browsingData", () => {
+  it("chrome API allowlist in src: storage + read-only runtime.getManifest/getURL only; no tabs/scripting/webRequest/cookies/identity/browsingData", () => {
     for (const file of srcFiles().filter((f) => /\.(?:ts|tsx)$/.test(f))) {
       const text = readText(file);
+      // popup header legitimately reads manifest version + icon URL via the
+      // two read-only runtime helpers (no permission, no page data); every
+      // other chrome.* namespace/member stays forbidden
+      expect(text, file).not.toMatch(/chrome\.runtime(?!\.(?:getManifest|getURL)\b)/);
       const namespaces = [...text.matchAll(/\bchrome\.([A-Za-z0-9_]+)/g)].flatMap((m) => (m[1] ? [m[1]] : []));
-      for (const namespace of namespaces) expect(namespace, file).toBe("storage");
+      for (const namespace of namespaces) {
+        expect(["storage", "runtime"], `${file} ${namespace}`).toContain(namespace);
+      }
       for (const api of [
         "chrome.tabs",
         "chrome.scripting",
-        "chrome.runtime",
         "chrome.webRequest",
         "chrome.cookies",
         "chrome.identity",
@@ -145,15 +150,20 @@ describe("forbidden patterns in shipped source (src + scripts)", () => {
 });
 
 describe("single-source shared contracts (no duplicated clamp/storage logic)", () => {
-  it("clampInt-like Math.min+Math.max+Math.round and literal 2000 only in src/shared/settings.ts", () => {
+  it("clampInt-like Math.min+Math.max+Math.round only in src/shared/clamp.ts; literal 2000 only in settings range + i18n display copy", () => {
     const clampFiles = srcFiles().filter((file) => {
       const text = readText(file);
       return text.includes("Math.min") && text.includes("Math.max") && text.includes("Math.round");
     });
-    expect(clampFiles.map((f) => f.replace(srcRoot, "src").split(sep).join("/"))).toEqual(["src/shared/settings.ts"]);
+    expect(clampFiles.map((f) => f.replace(srcRoot, "src").split(sep).join("/")).sort()).toEqual(["src/shared/clamp.ts"]);
 
+    // the range constant lives in settings.ts; i18n.ts only mentions 2000 in
+    // user-facing range copy ("Enter a value from 0 to 2000"), never in logic
     const filesWith2000 = srcFiles().filter((file) => readText(file).includes("2000"));
-    expect(filesWith2000.map((f) => f.replace(srcRoot, "src").split(sep).join("/"))).toEqual(["src/shared/settings.ts"]);
+    expect(filesWith2000.map((f) => f.replace(srcRoot, "src").split(sep).join("/")).sort()).toEqual([
+      "src/popup/i18n.ts",
+      "src/shared/settings.ts",
+    ]);
   });
 
   it("chrome.storage + SETTINGS_KEY literal only in src/shared/settings.ts; popup/content go through helpers", () => {
@@ -168,15 +178,23 @@ describe("single-source shared contracts (no duplicated clamp/storage logic)", (
     expect(readText(resolve(srcRoot, "shared", "settings.ts"))).toContain('export const SETTINGS_KEY = "settings"');
   });
 
-  it("FACEIT selector discipline: content uses no class selectors / DOM queries in shipped content code", () => {
+  it("FACEIT selector discipline: JS discovery via [data-slot=sidebar], CSS keys off data-faceit-rail-* attrs, no class selectors", () => {
     const contentTs = readText(resolve(srcRoot, "content", "index.ts"));
+    const railEngineTs = readText(resolve(srcRoot, "content", "rail-engine.ts"));
     const contentCss = readText(resolve(srcRoot, "content", "content.css"));
     expect(contentTs).not.toMatch(/querySelector/);
     expect(contentTs).not.toMatch(/classList/);
     expect(contentTs).not.toMatch(/getElementsByClassName/);
+    // discovery lives in the engine: stable data-slot anchor + structural
+    // relations, never hashed per-deploy classes
+    expect(railEngineTs).toContain(`'aside[data-slot="sidebar"]'`);
+    expect(railEngineTs).not.toMatch(/getElementsByClassName/);
     expect(contentCss).not.toMatch(/(^|[\s,>+~])\.[A-Za-z_-]/m); // no class selectors
     expect(contentCss).toContain('[data-faceit-rail="on"]');
-    expect(contentCss).toContain('[data-slot="sidebar"]');
+    expect(contentCss).toContain('[data-faceit-rail-open="on"]');
+    // CSS must not target FACEIT's sidebar directly; the engine tags the
+    // wrapper/shell with our own attrs and CSS keys off those instead
+    expect(contentCss).not.toContain('[data-slot="sidebar"]');
   });
 });
 
@@ -240,16 +258,22 @@ describe(".gitignore protections", () => {
   }
 
   it("protects workspace folder, dist, release, node_modules, env files, pem/zip/crx keys+artifacts", () => {
+    const pkg = readJson(resolve(repoRoot, "package.json"));
+    const pkgVersion = isRecord(pkg) && typeof pkg.version === "string" ? pkg.version : "0.0.0";
     const ignored = [
       "notes/README.md",
       "dist/manifest.json",
-      "release/faceit-sidebar-rail-0.1.0.zip",
+      `release/faceit-sidebar-rail-${pkgVersion}.zip`,
       "node_modules/react/index.js",
       ".env",
       ".env.local",
       ".env.production",
       "IDEA.md",
       "private.pem",
+      "private.key",
+      "cert.p12",
+      "cert.pfx",
+      "cert.crt",
       "archive.zip",
       "extension.crx",
       "coverage/lcov.info",
@@ -262,7 +286,7 @@ describe(".gitignore protections", () => {
 
   it(".gitignore text lists the required protections; example env is the only negation", () => {
     const text = readText(resolve(repoRoot, ".gitignore"));
-    for (const expected of ["node_modules/", "dist/", "*.zip", "*.crx", "*.pem", ".env", ".env.*", "coverage/", "release/"]) {
+    for (const expected of ["node_modules/", "dist/", "*.zip", "*.crx", "*.pem", "*.key", "*.p12", "*.pfx", "*.crt", ".env", ".env.*", "coverage/", "release/"]) {
       expect(text, expected).toContain(expected);
     }
     expect(text).toContain("!.env.example");

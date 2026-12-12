@@ -1,9 +1,16 @@
 # FACEIT Sidebar Rail
 
-An Edge-first Manifest V3 extension foundation for turning FACEIT's left sidebar into a hover-revealed
-overlay rail. The page keeps its full width. The rail engine itself is intentionally left as a clean
-contract for a later agent; this repository currently provides the extension pipeline, shared settings,
-content-script wiring, React popup, i18n shell, icons, tests, packaging, and documentation.
+An Edge-first Manifest V3 extension that turns FACEIT's left sidebar into a hover-revealed overlay
+rail. The page keeps its full width: pointing at the left edge (or focusing/keyboard-navigating into
+the sidebar) slides the sidebar over the content, and it closes again after the configured hide
+delay. A thin grab-handle hint marks the left edge. This repository ships the full extension:
+two-pass Vite build, shared validated settings, the rail engine (`src/content/rail-engine.ts` +
+`content.css`), the redesigned React popup (`en`/`ru`), generated icons, tests, and packaging.
+
+Live verification injected the built `dist/` into real FACEIT pages (matchmaking, home, `/store`)
+and measured the grid collapse, transforms, hint, and disabled restore. Loading the unpacked
+extension in Edge still requires the user action in "Try it in Edge" below - that step is not
+something the build can perform for you.
 
 ## Requirements
 
@@ -36,9 +43,10 @@ npm run package
 5. Visit `https://www.faceit.com/` or `https://faceit.com/`.
 6. Open the extension popup to change rail enabled, edge hint shown, and delay before closing.
 
-The current content script only applies extension-owned root attributes and CSS custom properties; it
-does not remove or rewrite FACEIT's DOM. The hover engine consumes the contract in
-`src/shared/rail.ts`.
+The content script discovers the sidebar via `aside[data-slot="sidebar"]`, tags its wrapper/shell
+with extension-owned attributes, and rewrites the app-shell grid so content keeps the full width
+while the sidebar sits off-canvas until hovered/focused. It removes its tags, hint, and listeners
+when disabled and restores the shipped layout. The shared contract lives in `src/shared/rail.ts`.
 
 ## Settings
 
@@ -54,8 +62,9 @@ One object is stored under `settings` in `chrome.storage.sync`:
 ```
 
 Stored values are validated on read. Legacy or malformed payloads fall back per field; ordered
-migrations can be registered in `src/shared/settings.ts`. `hideDelay` is used by the upcoming rail
-engine. The old `railWidth` field is intentionally not kept.
+migrations can be registered in `src/shared/settings.ts`. `hideDelay` is used by the rail engine as
+the delay before closing after the pointer/focus leaves. The old `railWidth` field is intentionally
+not kept; the revealed width is measured from FACEIT's sidebar (fallback 224px).
 
 ## Internationalization
 

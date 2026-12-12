@@ -13,10 +13,13 @@ The only stored values are extension settings in `chrome.storage.sync` under `se
 - `hideDelay`: delay before closing in milliseconds.
 
 Defaults are `version: 1`, `enabled: true`, `hint: true`, `hideDelay: 250`. Stored values are
-validated; malformed values fall back. No FACEIT profile, match, chat, notification, page, search,
-user, club, or gameplay data is read or saved by this foundation. The content script does not read
-page contents. On matching pages it only applies extension-owned attributes and a CSS custom property
-on `<html>`.
+validated; malformed values fall back. No FACEIT profile, match, chat, notification, page text,
+search, user, club, or gameplay data is read or saved. The content script inspects DOM structure
+only to find the sidebar shell (stable `data-slot` anchors, grid/flex ancestors, open dialog/menu
+elements for the inside-union check) and the sidebar's width; it does not read page text, forms,
+or account data, and it stores nothing besides the settings above. On matching pages it tags the
+wrapper/shell with extension-owned attributes, sets root attributes plus a width custom property
+on `<html>`, and may insert one shadow-DOM hint element.
 
 ## Browser sync
 
@@ -37,8 +40,10 @@ network requests, read forms, inspect match data, alter FACEIT account settings,
 ## Permissions
 
 Only `storage` is requested. No host permissions, `activeTab`, `scripting`, `tabs`, `cookies`,
-`webRequest`, `nativeMessaging`, or broad `<all_urls>` permission is requested. Content-script match
-patterns are not a claim to access unrelated sites.
+`webRequest`, `nativeMessaging`, or broad `<all_urls>` permission is requested. The popup also
+uses the permissionless read-only `chrome.runtime.getManifest()` / `chrome.runtime.getURL()`
+helpers to show the packaged version and icon; no other `chrome.*` namespace is used.
+Content-script match patterns are not a claim to access unrelated sites.
 
 ## Build artifacts
 

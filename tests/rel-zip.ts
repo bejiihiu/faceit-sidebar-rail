@@ -90,8 +90,10 @@ export type LiteralHit = {
   benign: boolean;
 };
 
+// benign = design-token prose (CSS custom-property docs), never a credential
+// assignment; `token = "..."` style hits still fail the strict shape scan above
 const BENIGN_TOKEN_SNIPPET =
-  /rounded-token|tokens\.css|design tokens?|shared tokens?|Tailwind v4 tokens|### Tokens|css-tokenizer|js-tokens|--radius-token|suggested token|--rail-z/i;
+  /rounded-token|tokens\.css|design[-\s]tokens?|shared tokens?|semantic tokens?|Tailwind v4 tokens|### Tokens|token\s+(?:sRGB|pairs?|values?|hex|names?)|tokens?\s+(?:including|pairs?|values?)|css-tokenizer|js-tokens|--radius-token|suggested token|--rail-z/i;
 const BENIGN_PASSWORD_SNIPPET =
   /password\s*[:=]\s*!(?:0|1)\b|password\s*[:=]\s*(?:true|false)\b|["']password["']\s*[:=]\s*!(?:0|1)\b|type\s*===?\s*["']password["']/;
 

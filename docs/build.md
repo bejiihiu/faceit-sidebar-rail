@@ -21,7 +21,8 @@ Node, uses forward-slash entry names, stores entries uncompressed with UTF-8 nam
 then re-reads the emitted ZIP to verify local/central records, data CRCs, no duplicates, no unsafe
 names, and an exact match with files on disk. Stored (not deflated) ZIP entries are valid; Edge can
 unzip them. Release archive name:
-`release/faceit-sidebar-rail-<version>.zip`, currently version `0.1.0`. Store-ready means valid
+`release/faceit-sidebar-rail-<version>.zip`, where `<version>` comes from `package.json`
+(currently `1.0.0`). Store-ready means valid
 unpacked + zipped extension structure, not a claim that browser-store review or privacy-policy review
 has happened.
 

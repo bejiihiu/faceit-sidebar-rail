@@ -6,6 +6,10 @@ out/
 *.zip
 *.crx
 *.pem
+*.key
+*.p12
+*.pfx
+*.crt
 .DS_Store
 Thumbs.db
 .env

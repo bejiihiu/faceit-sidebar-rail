@@ -6,7 +6,8 @@ import {
   RAIL_WIDTH_PX,
   RAIL_WIDTH_VAR,
 } from "../shared/rail";
-import type { Settings } from "../shared/settings";
+import { clampInt } from "../shared/clamp";
+import { HIDE_DELAY_RANGE, type Settings } from "../shared/settings";
 
 /** Extension-owned attributes. Shipped FACEIT attributes are never rewritten. */
 export const RAIL_WRAPPER_ATTR = "data-faceit-rail-wrapper";
@@ -15,8 +16,6 @@ export const RAIL_OPEN_ATTR = "data-faceit-rail-open";
 export const RAIL_HINT_HOST_ATTR = "data-faceit-rail-hint-host";
 
 export const EDGE_TRIGGER_PX = 8;
-export const HIDE_DELAY_MIN_MS = 0;
-export const HIDE_DELAY_MAX_MS = 2000;
 
 const SIDEBAR_SELECTOR = 'aside[data-slot="sidebar"]';
 const OPEN_POPUP_SELECTOR = [
@@ -105,12 +104,10 @@ function restoreOwnedAttr(el: Element, name: string): void {
   if (attrs.size === 0) originalAttrs.delete(el);
 }
 
+// thin wrapper over the shared clamp so existing callers/tests keep working;
+// non-finite input falls back to the minimum here (settings use the default)
 export function clampHideDelay(value: number): number {
-  if (!Number.isFinite(value)) return HIDE_DELAY_MIN_MS;
-  return Math.min(
-    HIDE_DELAY_MAX_MS,
-    Math.max(HIDE_DELAY_MIN_MS, Math.round(value)),
-  );
+  return clampInt(value, HIDE_DELAY_RANGE, HIDE_DELAY_RANGE.min);
 }
 
 function asHtmlElement(value: Element | null): HTMLElement | null {
@@ -276,6 +273,13 @@ export function createRailEngine(
   let closeTimer: number | null = null;
   let listenersAttached = false;
   let observer: MutationObserver | null = null;
+  let observerObserving = false;
+  // root state owed to a missing <html>: setSettings can land before the
+  // root exists (document_start), and the disabled path attaches no main
+  // listeners, so a dedicated one-shot retry applies it once the root
+  // appears instead of relying on the enabled-only DOMContentLoaded path
+  let rootStatePending = false;
+  let rootRetryAttached = false;
   let reducedMotionMedia: MediaQueryList | null = null;
   let canHoverMedia: MediaQueryList | null = null;
   let reducedMotion = false;
@@ -377,10 +381,32 @@ export function createRailEngine(
     }, hideDelay);
   }
 
+  function detachRootRetry(): void {
+    if (!rootRetryAttached) return;
+    rootDocument.removeEventListener("DOMContentLoaded", onRootAvailable);
+    rootRetryAttached = false;
+  }
+
+  function onRootAvailable(): void {
+    detachRootRetry();
+    applyRootState();
+    ensureObserver();
+    syncParts();
+  }
+
   function applyRootState(): void {
     const html = rootDocument.documentElement;
-    if (!html) return;
+    if (!html) {
+      rootStatePending = true;
+      if (!rootRetryAttached && !destroyed) {
+        rootDocument.addEventListener("DOMContentLoaded", onRootAvailable);
+        rootRetryAttached = true;
+      }
+      return;
+    }
 
+    rootStatePending = false;
+    detachRootRetry();
     html.setAttribute(RAIL_ROOT_ATTR, settings.enabled ? RAIL_ON : RAIL_OFF);
     html.setAttribute(RAIL_HINT_ATTR, settings.hint ? RAIL_ON : RAIL_OFF);
     if (!html.style.getPropertyValue(RAIL_WIDTH_VAR)) {
@@ -533,7 +559,24 @@ export function createRailEngine(
     if (open || eventInsideSidebar(event)) scheduleClose();
   }
 
+  function ensureObserver(): void {
+    if (typeof MutationObserver === "undefined" || observerObserving) return;
+    if (!observer) {
+      observer = new MutationObserver(() => {
+        if (settings.enabled && !destroyed) syncParts();
+      });
+    }
+    const target = rootDocument.documentElement;
+    if (!target) return;
+    observer.observe(target, { childList: true, subtree: true });
+    observerObserving = true;
+  }
+
   function onDomContentLoaded(): void {
+    // only re-apply root state when an earlier apply missed <html>; the
+    // one-shot retry covers the disabled case where this listener is absent
+    if (rootStatePending) applyRootState();
+    ensureObserver();
     syncParts();
   }
 
@@ -559,14 +602,7 @@ export function createRailEngine(
     win.addEventListener("load", onWindowLoad);
     listenersAttached = true;
 
-    if (typeof MutationObserver !== "undefined") {
-      const mutationObserver = new MutationObserver(() => {
-        if (settings.enabled && !destroyed) syncParts();
-      });
-      observer = mutationObserver;
-      const target = rootDocument.documentElement;
-      if (target) mutationObserver.observe(target, { childList: true, subtree: true });
-    }
+    ensureObserver();
 
     reducedMotionMedia = matchMediaSafe(win, REDUCED_MOTION_QUERY);
     reducedMotion = reducedMotionMedia?.matches ?? false;
@@ -588,6 +624,7 @@ export function createRailEngine(
 
     observer?.disconnect();
     observer = null;
+    observerObserving = false;
 
     reducedMotionMedia?.removeEventListener("change", onMotionChange);
     reducedMotionMedia = null;
@@ -642,6 +679,7 @@ export function createRailEngine(
       untagCurrent();
       removeHint();
       removeListeners();
+      detachRootRetry();
       destroyed = true;
 
       const html = rootDocument.documentElement;
