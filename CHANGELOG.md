@@ -4,6 +4,14 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [1.1.4] - 2026-12-13
+
+### Fixed
+
+- Popup keeps its full 668px width in pinned/sidebar panels too: the fluid
+  `max-width: 100%` cap is gone and the shell/root carry a hard 668px minimum,
+  so the panel no longer squeezes the layout to host width.
+
 ## [1.1.3] - 2026-12-12
 
 ### Changed
