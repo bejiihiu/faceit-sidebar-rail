@@ -32,6 +32,32 @@ html[data-faceit-rail="on"] [data-faceit-rail-wrapper="on"][data-faceit-rail-ope
   transform: translateX(0);
 }
 
+/* right side: same fixed overlay, mirrored to the opposite viewport edge.
+   The shell grid collapse above is side-agnostic (sidebar track stays 0). */
+html[data-faceit-rail="on"][data-faceit-rail-side="right"] [data-faceit-rail-wrapper="on"] {
+  right: 0;
+  left: auto;
+  transform: translateX(100%);
+}
+
+html[data-faceit-rail="on"][data-faceit-rail-side="right"] [data-faceit-rail-wrapper="on"][data-faceit-rail-open="on"] {
+  transform: translateX(0);
+}
+
+/* The friends tray is portaled inside main and anchored to main's edge
+   (left: 0 of its containing block). Collapsing the shell track moves main,
+   which would drag the tray on top of the rail - offset it back beside the
+   rail instead. Left mode: main starts near x=8, so +rail width lands where
+   FACEIT ships it. Right mode mirrors from main's right edge. */
+html[data-faceit-rail="on"][data-faceit-rail-side="left"] [data-dialog-type="TRAY"][role="dialog"] {
+  left: var(--faceit-rail-width, 224px);
+}
+
+html[data-faceit-rail="on"][data-faceit-rail-side="right"] [data-dialog-type="TRAY"][role="dialog"] {
+  right: var(--faceit-rail-width, 224px);
+  left: auto;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html[data-faceit-rail="on"] [data-faceit-rail-wrapper="on"] {
     transition: none;

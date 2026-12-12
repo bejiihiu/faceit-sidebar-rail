@@ -18,7 +18,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const RESULT_KEYS = ["version", "enabled", "hint", "hideDelay"].sort();
+// v2 added side; the key list grows with the schema on purpose
+const RESULT_KEYS = ["version", "enabled", "hint", "hideDelay", "side"].sort();
 
 function expectSafeSettings(value: unknown): Settings {
   const result = coerceSettings(value);
@@ -27,6 +28,7 @@ function expectSafeSettings(value: unknown): Settings {
   expect(result.version).toBe(SETTINGS_VERSION);
   expect(typeof result.enabled).toBe("boolean");
   expect(typeof result.hint).toBe("boolean");
+  expect(["left", "right"]).toContain(result.side);
   expect(Number.isInteger(result.hideDelay)).toBe(true);
   expect(result.hideDelay).toBeGreaterThanOrEqual(HIDE_DELAY_RANGE.min);
   expect(result.hideDelay).toBeLessThanOrEqual(HIDE_DELAY_RANGE.max);

@@ -3,8 +3,8 @@
 ## Product scope
 
 FACEIT Sidebar Rail is a Manifest V3 browser extension for Edge/Chromium. On matching FACEIT pages,
-FACEIT keeps its full width; the left sidebar becomes an overlay revealed by hovering the left edge
-(or keyboard-focusing into it) and closes after `hideDelay`. A thin edge hint shows where to point.
+FACEIT keeps its full width; the sidebar becomes an overlay revealed by hovering the configured edge
+(left by default, right selectable; or keyboard-focusing into it) and closes after `hideDelay`. A thin edge hint shows where to point.
 Settings are available in a React toolbar popup. Both English and Russian are supported.
 
 **Implemented:** MV3 manifest + two-build pipeline; generated icons; localized extension
@@ -82,7 +82,7 @@ dist/popup.html + generated popup JS/CSS + icons + _locales
 scripts/build.mjs adds manifest.json; verifies referenced files + PNG + locales
 ```
 
-**Popup:** reads `getSettings()`, renders `enabled`, `hint`, `hideDelay`, writes patches with
+**Popup:** reads `getSettings()`, renders `enabled`, `side`, `hint`, `hideDelay`, writes patches with
 `updateSettings()`, listens with `onSettingsChanged()`, and unsubscribes on unmount. `hideDelay` is
 clamped by shared validation to integer milliseconds `0..2000`. Browser sync persists according to
 Edge profile policy; `chrome.storage.sync` is still the only extension storage path.
@@ -90,21 +90,23 @@ Edge profile policy; `chrome.storage.sync` is still the only extension storage p
 **Content:** `src/content/index.ts` subscribes via `onSettingsChanged` before reading
 `getSettings` (a change arriving during the initial read wins over the stale result) and delegates
 to `createRailEngine` in `src/content/rail-engine.ts`. The engine sets `data-faceit-rail="on|off"`
-from `enabled`, `data-faceit-rail-hint="on|off"` from `hint`, and `--faceit-rail-width` (measured
+from `enabled`, `data-faceit-rail-hint="on|off"` from `hint`, `data-faceit-rail-side="left|right"` from
+`side`, and `--faceit-rail-width` (measured
 from the real sidebar when available, fallback `224px`). It discovers
 `aside[data-slot="sidebar"]` -> parent wrapper -> first grid/flex ancestor containing `main`,
 tags wrapper/shell with extension-owned attributes, and on `/store` (no sidebar) never tags
 anything or shows a hint. Precision on "no-op" there: while `enabled`, the engine's listeners
 and `MutationObserver` are still attached (that is how a late-mounted sidebar gets picked up),
 but each mutation batch then costs one `aside` query that finds nothing, and pointer moves away
-from the left edge return before any popup scan - so the cost on sidebar-less pages is the
+from the configured edge return before any popup scan - so the cost on sidebar-less pages is the
 observer plus those cheap checks, not layout work. When disabled, no listeners or observer are
 attached at all. If `<html>` does not exist yet when settings land, a one-shot `DOMContentLoaded` retry
 applies the owed root state exactly once (MV3 `document_start` normally guarantees
 `documentElement`, but the engine does not depend on it).
 
 **Rail contract:** `src/shared/rail.ts` exports `RAIL_ROOT_ATTR`, `RAIL_OFF`, `RAIL_ON`,
-`RAIL_WIDTH_VAR`, `RAIL_WIDTH_PX`, and `RAIL_HINT_ATTR`. The content stylesheet does not leak
+`RAIL_WIDTH_VAR`, `RAIL_WIDTH_PX`, `RAIL_HINT_ATTR`, and `RAIL_SIDE_ATTR` (values `RAIL_SIDE_LEFT` /
+`RAIL_SIDE_RIGHT`). The content stylesheet does not leak
 Tailwind into FACEIT; it keys off the engine-tagged `data-faceit-rail-*` attributes (z-index 990,
 below FACEIT's 999 dialog layer) and kills transitions under `prefers-reduced-motion`.
 
@@ -116,17 +118,22 @@ structural relations; wrapper = `aside.parentElement`; shell contains `main`. Th
 the app-shell grid's first track to `0` without removing DOM (CSS gated on
 `html[data-faceit-rail="on"]`). `/store` may have no sidebar: no tags and no hint appear (see the
 cheap-path note above for what still runs). Portaled
-`[role="dialog"]` panels can sit outside `aside`; auto-close treats pointers/focus inside open
-relevant portals as inside. FACEIT dialog layer z-index is 999.
+`[role="dialog"]` panels can sit outside `aside`; auto-close treats pointers inside open
+relevant portals as inside, while focus counts only inside the sidebar/hint itself (portals stay
+visible on their own). The friends tray (`[data-dialog-type="TRAY"][role="dialog"]`, portaled inside
+`main` and anchored to main's edge) is offset in the rail stylesheet so the shell collapse does not
+drag it over the rail, and an SPA route change (href change via observer/pointermove/popstate)
+clears the inside state gathered on the previous page. FACEIT dialog layer z-index is 999.
 
 ## Schema reconciliation
 
-Owner-required user controls are **rail enabled** (`enabled`), **edge hint shown** (`hint`), and
-**delay before closing** (`hideDelay`). `hint` was added. `railWidth` was removed because no rail
+Owner-required user controls are **rail enabled** (`enabled`), **sidebar side** (`side`, schema v2),
+**edge hint shown** (`hint`), and **delay before closing** (`hideDelay`). `hint` was added. `railWidth` was removed because no rail
 team contract reads it; FACEIT's current sidebar width is `224`, exposed as a fixed contract value,
 not a hidden user setting. Malformed fields fall back independently. Legacy `railWidth` values are
-ignored. `version` remains `1`; ordered `migrations`, `migrateSettings`, `coerceSettings`, and
-`updateSettings` remain intact for future schema changes.
+ignored. `version` is `2`; the registered v1 -> v2 migration stamps `side: "left"` losslessly, and
+ordered `migrations`, `migrateSettings`, `coerceSettings`, and `updateSettings` remain the path for
+future schema changes.
 
 ## Explicit boundaries
 

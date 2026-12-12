@@ -1,9 +1,9 @@
 # FACEIT Sidebar Rail
 
-A Manifest V3 extension for Edge, Chrome, and Firefox that turns FACEIT's left sidebar into a hover-revealed overlay
-rail. The page keeps its full width: pointing at the left edge (or focusing/keyboard-navigating into
+A Manifest V3 extension for Edge, Chrome, and Firefox that turns FACEIT's sidebar into a hover-revealed overlay
+rail anchored to the left edge by default (the right edge is selectable in settings). The page keeps its full width: pointing at the configured edge (or focusing/keyboard-navigating into
 the sidebar) slides the sidebar over the content, and it closes again after the configured hide
-delay. A thin grab-handle hint marks the left edge. This repository ships the full extension:
+delay. A thin grab-handle hint marks the configured edge. This repository ships the full extension:
 two-pass Vite build, shared validated settings, the rail engine (`src/content/rail-engine.ts` +
 `content.css`), the redesigned React popup (`en`/`ru`), generated icons, tests, and packaging.
 
@@ -76,10 +76,11 @@ One object is stored under `settings` in `chrome.storage.sync`:
 
 ```ts
 {
-  version: 1,
+  version: 2,
   enabled: boolean,
   hint: boolean,
   hideDelay: number, // milliseconds, clamped to 0..2000
+  side: "left" | "right", // edge the rail slides from; v1 payloads migrate to "left"
 }
 ```
 

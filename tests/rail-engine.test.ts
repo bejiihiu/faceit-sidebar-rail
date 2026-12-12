@@ -7,6 +7,7 @@ import {
   RAIL_OFF,
   RAIL_ON,
   RAIL_ROOT_ATTR,
+  RAIL_SIDE_ATTR,
   RAIL_WIDTH_PX,
   RAIL_WIDTH_VAR,
 } from "../src/shared/rail";
@@ -174,6 +175,7 @@ beforeEach(() => {
   document.body.replaceChildren();
   document.documentElement.removeAttribute(RAIL_ROOT_ATTR);
   document.documentElement.removeAttribute(RAIL_HINT_ATTR);
+  document.documentElement.removeAttribute(RAIL_SIDE_ATTR);
   document.documentElement.removeAttribute(RAIL_OPEN_ATTR);
   document.documentElement.style.removeProperty(RAIL_WIDTH_VAR);
   vi.useFakeTimers();
@@ -950,5 +952,211 @@ describe("popupIsOpen honesty (m8)", () => {
     expect(popups).toContain(normal);
     expect(popups).not.toContain(invisible);
     expect(popups).not.toContain(noPointer);
+  });
+});
+
+function friendsTray(main: HTMLElement): HTMLElement {
+  // live shape measured 2026-12-13: portaled role=dialog tray inside main,
+  // data-open + data-dialog-type="TRAY", NOT inside the sidebar wrapper
+  const tray = document.createElement("div");
+  tray.setAttribute("role", "dialog");
+  tray.setAttribute("data-open", "");
+  tray.setAttribute("data-dialog-type", "TRAY");
+  const inner = document.createElement("button");
+  inner.type = "button";
+  inner.textContent = "A friend";
+  tray.append(inner);
+  main.append(tray);
+  return tray;
+}
+
+describe("friends tray + pointer/focus interplay", () => {
+  it("pointer away closes the rail while focus sits in the open tray", () => {
+    const fixture = appendFixture();
+    const engine = mount({ enabled: true, hideDelay: 250 });
+    const tray = friendsTray(fixture.main);
+    const trayButton = tray.querySelector("button") as HTMLButtonElement;
+
+    focusIn(fixture.button);
+    focusIn(trayButton);
+    expect(engine.isOpen()).toBe(true);
+
+    pointerMove(fixture.main, 900);
+    vi.advanceTimersByTime(250);
+    expect(engine.isOpen()).toBe(false);
+    expect(tray.isConnected).toBe(true);
+    engine.destroy();
+  });
+
+  it("pointer over the tray keeps the rail open (popup union unchanged)", () => {
+    const fixture = appendFixture();
+    const engine = mount({ enabled: true, hideDelay: 250 });
+    const tray = friendsTray(fixture.main);
+
+    pointerMove(fixture.aside, 20);
+    expect(engine.isOpen()).toBe(true);
+    pointerMove(tray, 300);
+    vi.advanceTimersByTime(1000);
+    expect(engine.isOpen()).toBe(true);
+    engine.destroy();
+  });
+
+  it("pointer away closes the rail while focus is on the sidebar trigger and the tray is open", () => {
+    const fixture = appendFixture();
+    const engine = mount({ enabled: true, hideDelay: 250 });
+    friendsTray(fixture.main);
+
+    focusIn(fixture.button);
+    expect(engine.isOpen()).toBe(true);
+
+    pointerMove(fixture.main, 900);
+    vi.advanceTimersByTime(250);
+    expect(engine.isOpen()).toBe(false);
+    engine.destroy();
+  });
+
+  it("without the tray, sidebar focus still keeps a pointer-away rail open (keyboard path)", () => {
+    const fixture = appendFixture();
+    const engine = mount({ enabled: true, hideDelay: 250 });
+
+    focusIn(fixture.button);
+    expect(engine.isOpen()).toBe(true);
+
+    pointerMove(fixture.main, 900);
+    vi.advanceTimersByTime(1000);
+    expect(engine.isOpen()).toBe(true);
+    engine.destroy();
+  });
+
+  it("Escape does not close the rail under the open tray; FACEIT owns it", () => {
+    const fixture = appendFixture();
+    const engine = mount({ enabled: true });
+    friendsTray(fixture.main);
+
+    fixture.button.focus();
+    focusIn(fixture.button);
+    expect(engine.isOpen()).toBe(true);
+
+    keyDown(fixture.button, "Escape");
+    expect(engine.isOpen()).toBe(true);
+    engine.destroy();
+  });
+});
+
+describe("SPA route change clears stale inside state", () => {
+  it("popstate clears sidebar focus state so the rail closes after hideDelay", () => {
+    const fixture = appendFixture();
+    const engine = mount({ enabled: true, hideDelay: 250 });
+
+    focusIn(fixture.button);
+    expect(engine.isOpen()).toBe(true);
+
+    try {
+      window.history.pushState({}, "", "/ru/home");
+      window.dispatchEvent(new Event("popstate"));
+      vi.advanceTimersByTime(250);
+      expect(engine.isOpen()).toBe(false);
+    } finally {
+      window.history.pushState({}, "", "/");
+    }
+    engine.destroy();
+  });
+
+  it("pushState navigation is picked up on the next pointermove away from the rail", () => {
+    const fixture = appendFixture();
+    const engine = mount({ enabled: true, hideDelay: 250 });
+
+    focusIn(fixture.button);
+    expect(engine.isOpen()).toBe(true);
+
+    try {
+      window.history.pushState({}, "", "/ru/players/someone");
+      pointerMove(fixture.main, 900);
+      vi.advanceTimersByTime(250);
+      expect(engine.isOpen()).toBe(false);
+    } finally {
+      window.history.pushState({}, "", "/");
+    }
+    engine.destroy();
+  });
+});
+
+describe("sidebar side setting (left/right)", () => {
+  const rightEdgeX = () => window.innerWidth - 4;
+
+  it("applies the side attribute on <html> and restores it on destroy", () => {
+    appendFixture();
+    const engine = mount({ enabled: true, side: "right" });
+    expect(document.documentElement.getAttribute(RAIL_SIDE_ATTR)).toBe("right");
+    engine.destroy();
+    expect(document.documentElement.getAttribute(RAIL_SIDE_ATTR)).toBeNull();
+
+    appendFixture();
+    const leftEngine = mount({ enabled: true, side: "left" });
+    expect(document.documentElement.getAttribute(RAIL_SIDE_ATTR)).toBe("left");
+    leftEngine.destroy();
+    expect(document.documentElement.getAttribute(RAIL_SIDE_ATTR)).toBeNull();
+  });
+
+  it("right side: right edge opens, left edge does not, pointer away closes", () => {
+    const fixture = appendFixture();
+    const engine = mount({ enabled: true, hideDelay: 250, side: "right" });
+
+    pointerMove(fixture.main, 2);
+    expect(engine.isOpen()).toBe(false);
+
+    pointerMove(document, rightEdgeX());
+    expect(engine.isOpen()).toBe(true);
+    expect(fixture.wrapper.getAttribute(RAIL_OPEN_ATTR)).toBe(RAIL_ON);
+
+    pointerMove(fixture.main, 600);
+    vi.advanceTimersByTime(249);
+    expect(engine.isOpen()).toBe(true);
+    vi.advanceTimersByTime(1);
+    expect(engine.isOpen()).toBe(false);
+    engine.destroy();
+  });
+
+  it("right side: hint pill is anchored to the right edge", () => {
+    appendFixture();
+    const engine = mount({ enabled: true, hint: true, side: "right" });
+    const style = hintHost()?.shadowRoot?.querySelector("style")?.textContent ?? "";
+    expect(style).toContain("right: 0");
+    engine.destroy();
+  });
+
+  it("flipping side while open repositions closed, never stuck half-open", () => {
+    const fixture = appendFixture();
+    const engine = mount({ enabled: true, hideDelay: 250, side: "left" });
+
+    pointerMove(document, 2);
+    expect(engine.isOpen()).toBe(true);
+
+    engine.setSettings(settings({ enabled: true, hideDelay: 250, side: "right" }));
+    expect(document.documentElement.getAttribute(RAIL_SIDE_ATTR)).toBe("right");
+    expect(engine.isOpen()).toBe(false);
+    expect(fixture.wrapper.getAttribute(RAIL_OPEN_ATTR)).toBe(RAIL_OFF);
+
+    // the new right edge works immediately after the flip
+    pointerMove(document, rightEdgeX());
+    expect(engine.isOpen()).toBe(true);
+    engine.destroy();
+  });
+
+  it("right side: tap-outside closes a hint-opened rail, Escape closes from inside", () => {
+    const fixture = appendFixture();
+    const engine = mount({ enabled: true, hint: true, side: "right" });
+
+    clickHint(hintHost());
+    expect(engine.isOpen()).toBe(true);
+    pointerDown(fixture.main, 600, { pointerType: "touch" });
+    expect(engine.isOpen()).toBe(false);
+
+    fixture.button.focus();
+    focusIn(fixture.button);
+    expect(engine.isOpen()).toBe(true);
+    keyDown(fixture.button, "Escape");
+    expect(engine.isOpen()).toBe(false);
+    engine.destroy();
   });
 });

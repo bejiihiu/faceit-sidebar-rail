@@ -9,6 +9,10 @@
 export const RAIL_ROOT_ATTR = "data-faceit-rail";
 export const RAIL_WIDTH_VAR = "--faceit-rail-width";
 export const RAIL_HINT_ATTR = "data-faceit-rail-hint";
+export const RAIL_SIDE_ATTR = "data-faceit-rail-side";
+
+export const RAIL_SIDE_LEFT = "left";
+export const RAIL_SIDE_RIGHT = "right";
 
 /** Revealed rail width in CSS pixels, matching FACEIT's current sidebar width. */
 export const RAIL_WIDTH_PX = 224;

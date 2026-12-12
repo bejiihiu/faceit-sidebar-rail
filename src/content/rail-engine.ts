@@ -3,6 +3,9 @@ import {
   RAIL_OFF,
   RAIL_ON,
   RAIL_ROOT_ATTR,
+  RAIL_SIDE_ATTR,
+  RAIL_SIDE_LEFT,
+  RAIL_SIDE_RIGHT,
   RAIL_WIDTH_PX,
   RAIL_WIDTH_VAR,
 } from "../shared/rail";
@@ -33,14 +36,20 @@ const OPEN_POPUP_SELECTOR = [
 const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
 const CAN_HOVER_QUERY = "(hover: hover) and (pointer: fine)";
 
+// the friends tray measured live: a portaled role=dialog inside main with
+// data-dialog-type="TRAY" (Base UI), anchored to main's left edge - not a
+// hashed class, so this hook is as stable as the sidebar's data-slots
+const FRIENDS_TRAY_SELECTOR = '[data-dialog-type="TRAY"][role="dialog"]';
+
 // hit area is deliberately close to the visible pill: an 8x56 host around
 // a 4x48 pill, so the invisible strip only overhangs the pill by 2px on
 // each side and 4px top/bottom instead of swallowing a wide edge strip
-const HINT_STYLE = `
+function hintStyle(side: string): string {
+  return `
 :host {
   position: fixed;
   top: 50%;
-  left: 0;
+  ${side === RAIL_SIDE_RIGHT ? "right: 0;" : "left: 0;"}
   z-index: 989;
   display: block;
   width: 8px;
@@ -68,6 +77,7 @@ const HINT_STYLE = `
 @media (prefers-reduced-motion: reduce) {
   :host { transition: none; }
 }`;
+}
 
 export type RailParts = {
   sidebar: HTMLElement;
@@ -281,11 +291,16 @@ export function createRailEngine(
   win: Window | null = rootDocument.defaultView,
 ): RailEngine {
   let settings: Settings = {
-    version: 1,
+    version: 2,
     enabled: false,
     hint: false,
     hideDelay: 250,
+    side: "left",
   };
+  let hintStyleElement: HTMLStyleElement | null = null;
+  // last href we have accounted for; an SPA route change invalidates the
+  // focus/pointer state that was gathered on the previous page
+  let lastHref = win?.location?.href ?? "";
   let currentSidebar: HTMLElement | null = null;
   let currentWrapper: HTMLElement | null = null;
   let currentShell: HTMLElement | null = null;
@@ -324,6 +339,7 @@ export function createRailEngine(
   const originalRootAttrs = new Map<string, OriginalAttr>([
     [RAIL_ROOT_ATTR, root?.getAttribute(RAIL_ROOT_ATTR) ?? null],
     [RAIL_HINT_ATTR, root?.getAttribute(RAIL_HINT_ATTR) ?? null],
+    [RAIL_SIDE_ATTR, root?.getAttribute(RAIL_SIDE_ATTR) ?? null],
   ]);
   const originalWidthValue = root?.style.getPropertyValue(RAIL_WIDTH_VAR) ?? "";
   const originalWidthPriority =
@@ -337,6 +353,15 @@ export function createRailEngine(
 
   function currentPopups(): HTMLElement[] {
     return getOpenPopups(rootDocument);
+  }
+
+  function isRightSide(): boolean {
+    return settings.side === RAIL_SIDE_RIGHT;
+  }
+
+  function friendsTrayOpen(): boolean {
+    const tray = rootDocument.querySelector<HTMLElement>(FRIENDS_TRAY_SELECTOR);
+    return tray !== null && popupIsOpen(tray);
   }
 
   function isInsideAny(target: EventTarget | null): boolean {
@@ -393,8 +418,14 @@ export function createRailEngine(
   }
 
   function isInsideCurrent(): boolean {
-    if (pointerInside || focusInside) return true;
-    if (isInsideAny(rootDocument.activeElement)) return true;
+    if (pointerInside) return true;
+    // Sidebar focus counts as inside for keyboard users - except while the
+    // friends tray is open. The tray is a portal that stays fully usable on
+    // its own, so focus parked on its sidebar trigger must not pin the rail
+    // open forever after the pointer has left (live bug, 2026-12-13).
+    // Focus state is event-driven (focusin/focusout) rather than re-read
+    // from activeElement here, so a route change can invalidate it cleanly.
+    if (focusInside && !friendsTrayOpen()) return true;
     return lastPointerTarget ? isInsideAny(lastPointerTarget) : false;
   }
 
@@ -417,6 +448,29 @@ export function createRailEngine(
       closeTimer = null;
       if (!isInsideCurrent()) closeRail();
     }, hideDelay);
+  }
+
+  // SPA navigation (pushState/popstate) fires no focusout when the focused
+  // sidebar node survives the route change, so the inside state gathered on
+  // the old page would pin the rail open on the new one. Detect the href
+  // change, drop that stale state, and let the normal close timing run -
+  // unless the pointer is physically over the rail right now.
+  function onRouteChange(): void {
+    let href = "";
+    try {
+      href = win?.location?.href ?? "";
+    } catch {
+      href = "";
+    }
+    if (href === lastHref) return;
+    lastHref = href;
+    if (!settings.enabled || destroyed || !open) return;
+    focusInside = false;
+    manualOpen = false;
+    if (!pointerInside) {
+      lastPointerTarget = null;
+      scheduleClose();
+    }
   }
 
   function detachRootRetry(): void {
@@ -452,6 +506,10 @@ export function createRailEngine(
     detachRootRetry();
     html.setAttribute(RAIL_ROOT_ATTR, settings.enabled ? RAIL_ON : RAIL_OFF);
     html.setAttribute(RAIL_HINT_ATTR, settings.hint ? RAIL_ON : RAIL_OFF);
+    html.setAttribute(
+      RAIL_SIDE_ATTR,
+      settings.side === RAIL_SIDE_RIGHT ? RAIL_SIDE_RIGHT : RAIL_SIDE_LEFT,
+    );
     if (!html.style.getPropertyValue(RAIL_WIDTH_VAR)) {
       html.style.setProperty(RAIL_WIDTH_VAR, `${RAIL_WIDTH_PX}px`);
     }
@@ -518,6 +576,11 @@ export function createRailEngine(
       if (rootDocument.body && hintHost.parentElement !== rootDocument.body) {
         rootDocument.body.append(hintHost);
       }
+      // a side flip while the hint exists just rewrites the shadow style
+      const nextStyle = hintStyle(settings.side);
+      if (hintStyleElement && hintStyleElement.textContent !== nextStyle) {
+        hintStyleElement.textContent = nextStyle;
+      }
       return;
     }
     if (hintHost) removeHint();
@@ -527,7 +590,8 @@ export function createRailEngine(
     const shadow = hintHost.attachShadow({ mode: "open" });
 
     const style = rootDocument.createElement("style");
-    style.textContent = HINT_STYLE;
+    style.textContent = hintStyle(settings.side);
+    hintStyleElement = style;
     // a real button, not a clickable div: keyboard-focusable, Enter/Space
     // fire click natively, and assistive tech gets a name + expanded state
     const hint = rootDocument.createElement("button");
@@ -548,6 +612,7 @@ export function createRailEngine(
     hintHost?.remove();
     hintHost = null;
     hintButton = null;
+    hintStyleElement = null;
     hintClickAttached = false;
   }
 
@@ -596,6 +661,7 @@ export function createRailEngine(
   }
 
   function syncParts(): RailParts | null {
+    onRouteChange();
     if (!settings.enabled || destroyed) return null;
 
     if (partsUnchanged()) {
@@ -641,7 +707,14 @@ export function createRailEngine(
   function onPointerMove(event: PointerEvent): void {
     if (!settings.enabled || destroyed || !canHover) return;
 
-    const atLeftEdge = Number.isFinite(event.clientX) && event.clientX <= EDGE_TRIGGER_PX;
+    onRouteChange();
+    const viewportWidth =
+      win?.innerWidth ?? rootDocument.documentElement?.clientWidth ?? 0;
+    const atEdge =
+      Number.isFinite(event.clientX) &&
+      (isRightSide()
+        ? event.clientX >= viewportWidth - EDGE_TRIGGER_PX
+        : event.clientX <= EDGE_TRIGGER_PX);
     lastPointerTarget = event.target;
 
     // fast path: a closed rail with the pointer away from the edge only
@@ -650,13 +723,13 @@ export function createRailEngine(
     // always-on cost this avoids. Over a part still opens, as before;
     // over an unrelated popup on a closed rail no longer opens it (when
     // the rail is open the full inside-union check below still applies).
-    if (!open && !atLeftEdge) {
+    if (!open && !atEdge) {
       pointerInside = eventInside(event, insideRoots(), []);
       if (pointerInside) openRail();
       return;
     }
 
-    pointerInside = atLeftEdge || eventInsideUnion(event);
+    pointerInside = atEdge || eventInsideUnion(event);
 
     if (pointerInside) openRail();
     else if (open) {
@@ -720,8 +793,15 @@ export function createRailEngine(
   function onFocusIn(event: FocusEvent): void {
     if (!settings.enabled || destroyed) return;
 
+    onRouteChange();
     syncParts();
-    focusInside = eventInsideUnion(event);
+    // focus counts as inside only in the sidebar/hint itself, never in a
+    // portaled popup: popups (tray, notifications, search) stay visible on
+    // their own, so their focus must not pin the rail underneath them
+    const focusRoots = [currentSidebar, currentWrapper, hintHost].filter(
+      (el): el is HTMLElement => el !== null,
+    );
+    focusInside = eventInside(event, focusRoots, []);
     if (eventInsideSidebar(event)) openRail();
     else if (focusInside) cancelClose();
   }
@@ -792,6 +872,7 @@ export function createRailEngine(
     pointerLeaveTarget?.addEventListener("pointerleave", onWindowExit);
     win.addEventListener("blur", onWindowExit);
     win.addEventListener("load", onWindowLoad);
+    win.addEventListener("popstate", onRouteChange);
     listenersAttached = true;
 
     ensureObserver();
@@ -819,6 +900,7 @@ export function createRailEngine(
     pointerLeaveTarget = null;
     win?.removeEventListener("blur", onWindowExit);
     win?.removeEventListener("load", onWindowLoad);
+    win?.removeEventListener("popstate", onRouteChange);
 
     observer?.disconnect();
     observer = null;
@@ -849,7 +931,12 @@ export function createRailEngine(
     setSettings(nextSettings: Settings): void {
       if (destroyed) return;
       const wasPendingClose = closeTimer !== null;
-      settings = { ...nextSettings, hideDelay: clampHideDelay(nextSettings.hideDelay) };
+      const previousSide = settings.side;
+      settings = {
+        ...nextSettings,
+        hideDelay: clampHideDelay(nextSettings.hideDelay),
+        side: nextSettings.side === RAIL_SIDE_RIGHT ? RAIL_SIDE_RIGHT : RAIL_SIDE_LEFT,
+      };
 
       if (!settings.enabled) {
         disable();
@@ -860,6 +947,15 @@ export function createRailEngine(
       attachListeners();
       syncParts();
       renderHint();
+
+      // a side flip moves the wrapper to the other viewport edge; close
+      // cleanly instead of leaving it half-open on the wrong side
+      if (settings.side !== previousSide && open) {
+        closeRail();
+        pointerInside = false;
+        focusInside = false;
+        lastPointerTarget = null;
+      }
 
       if (wasPendingClose) scheduleClose();
     },
@@ -886,10 +982,13 @@ export function createRailEngine(
       if (html) {
         const originalRail = originalRootAttrs.get(RAIL_ROOT_ATTR) ?? null;
         const originalHint = originalRootAttrs.get(RAIL_HINT_ATTR) ?? null;
+        const originalSide = originalRootAttrs.get(RAIL_SIDE_ATTR) ?? null;
         if (originalRail === null) html.removeAttribute(RAIL_ROOT_ATTR);
         else html.setAttribute(RAIL_ROOT_ATTR, originalRail);
         if (originalHint === null) html.removeAttribute(RAIL_HINT_ATTR);
         else html.setAttribute(RAIL_HINT_ATTR, originalHint);
+        if (originalSide === null) html.removeAttribute(RAIL_SIDE_ATTR);
+        else html.setAttribute(RAIL_SIDE_ATTR, originalSide);
 
         if (originalWidthValue === "") html.style.removeProperty(RAIL_WIDTH_VAR);
         else html.style.setProperty(RAIL_WIDTH_VAR, originalWidthValue, originalWidthPriority);

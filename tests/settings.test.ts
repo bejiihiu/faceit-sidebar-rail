@@ -140,6 +140,55 @@ describe("migrateSettings", () => {
   });
 });
 
+describe("sidebar side (schema v2)", () => {
+  it("stamps version 2 and defaults side to left", () => {
+    expect(SETTINGS_VERSION).toBe(2);
+    expect(DEFAULT_SETTINGS.side).toBe("left");
+    expect(coerceSettings(undefined).side).toBe("left");
+    expect(coerceSettings({}).side).toBe("left");
+  });
+
+  it("keeps a valid right side and rejects junk sides back to left", () => {
+    expect(coerceSettings({ side: "right" }).side).toBe("right");
+    expect(coerceSettings({ side: "left" }).side).toBe("left");
+    for (const side of ["up", "", "LEFT", 1, true, null, {}, []]) {
+      expect(coerceSettings({ side }).side).toBe("left");
+    }
+    expect(() => coerceSettings({ side: Symbol("x") })).not.toThrow();
+    expect(coerceSettings({ side: Symbol("x") }).side).toBe("left");
+  });
+
+  it("migrates a v1 payload losslessly to side:left at version 2", () => {
+    expect(
+      migrateSettings({ version: 1, enabled: false, hint: false, hideDelay: 100 }),
+    ).toEqual({
+      ...DEFAULT_SETTINGS,
+      enabled: false,
+      hint: false,
+      hideDelay: 100,
+    });
+    // a stray side field in a v1 payload is junk from that schema, not a choice
+    expect(migrateSettings({ version: 1, side: "right" }).side).toBe("left");
+    expect(migrateSettings({ enabled: true }).side).toBe("left");
+  });
+
+  it("preserves side:right on a current v2 payload", () => {
+    const current: Settings = { ...DEFAULT_SETTINGS, side: "right" };
+    expect(migrateSettings(current)).toEqual(current);
+    expect(migrateSettings({ ...current, side: "sideways" }).side).toBe("left");
+  });
+
+  it("persists side through updateSettings round trips", async () => {
+    const mock = createChromeStorageMock();
+    vi.stubGlobal("chrome", mock.chrome);
+
+    const updated = await updateSettings({ side: "right" });
+    expect(updated.side).toBe("right");
+    expect(mock.read(SETTINGS_KEY)).toEqual(updated);
+    expect(await getSettings()).toEqual(updated);
+  });
+});
+
 describe("chrome.storage.sync persistence", () => {
   it("writes, reads, and merges updates in a round trip", async () => {
     const mock = createChromeStorageMock();

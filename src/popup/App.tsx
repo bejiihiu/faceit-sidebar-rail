@@ -14,6 +14,7 @@ import { Footer } from "./components/Footer";
 import { Header } from "./components/Header";
 import { NumberField } from "./components/NumberField";
 import { SectionTitle } from "./components/SectionTitle";
+import { SegmentedControl } from "./components/SegmentedControl";
 import { Switch } from "./components/Switch";
 import { detectLocale, translate, type Locale, type MessageKey } from "./i18n";
 
@@ -88,6 +89,7 @@ export function App({ locale }: AppProps): React.JSX.Element {
       enabled: DEFAULT_SETTINGS.enabled,
       hint: DEFAULT_SETTINGS.hint,
       hideDelay: DEFAULT_SETTINGS.hideDelay,
+      side: DEFAULT_SETTINGS.side,
     };
 
     await persist(resetPatch);
@@ -148,6 +150,31 @@ export function App({ locale }: AppProps): React.JSX.Element {
                 onCheckedChange={(enabled) => {
                   void persist({ enabled });
                 }}
+              />
+            </div>
+
+            <div className="setting-row">
+              <span className="setting-copy">
+                <span className="setting-title" id="side-label">
+                  {t("sideLabel")}
+                </span>
+                <span className="setting-description" id="side-description">
+                  {t("sideDescription")}
+                </span>
+              </span>
+              <SegmentedControl
+                describedBy={ids("side-description", disabledCopyId)}
+                disabled={railDisabled}
+                label={t("sideLabel")}
+                name="rail-side"
+                onValueChange={(side) => {
+                  void persist({ side });
+                }}
+                options={[
+                  { value: "left", label: t("sideLeft") },
+                  { value: "right", label: t("sideRight") },
+                ]}
+                value={settings.side}
               />
             </div>
 

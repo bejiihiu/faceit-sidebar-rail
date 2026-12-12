@@ -261,6 +261,74 @@ button {
   outline-offset: 2px;
 }
 
+.segmented {
+  display: inline-flex;
+  flex-shrink: 0;
+  gap: 2px;
+  border: 1px solid var(--rail-border-strong);
+  border-radius: var(--rail-radius-sm);
+  background: var(--rail-surface);
+  padding: 2px;
+}
+
+.segmented-option {
+  position: relative;
+  display: inline-flex;
+}
+
+.segmented-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.segmented-input:disabled {
+  cursor: not-allowed;
+}
+
+.segmented-text {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  border-radius: 4px;
+  padding: 8px 16px;
+  color: var(--rail-text-muted);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  transition:
+    background-color var(--rail-duration) var(--rail-ease),
+    color var(--rail-duration) var(--rail-ease);
+}
+
+.segmented-option:has(.segmented-input:checked) .segmented-text {
+  background: var(--rail-accent);
+  color: var(--rail-text-inverse);
+}
+
+.segmented-option:has(.segmented-input:not(:disabled):hover) .segmented-text {
+  border-color: var(--rail-border-strong);
+  background: var(--rail-surface-hover);
+}
+
+.segmented-option:has(.segmented-input:checked:not(:disabled):hover) .segmented-text {
+  background: var(--rail-accent-hover);
+}
+
+.segmented-option:has(.segmented-input:focus-visible) .segmented-text {
+  outline: 2px solid var(--rail-accent);
+  outline-offset: 2px;
+}
+
+.segmented-option:has(.segmented-input:disabled) .segmented-text {
+  cursor: not-allowed;
+}
+
 .number-field {
   min-width: 0;
 }

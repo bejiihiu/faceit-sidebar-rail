@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <gupdate xmlns="http://www.google.com/update2/response" protocol="2.0">
   <app appid="fnfcafjebfjkhmlolhnedknlpdcclfbi">
-    <updatecheck codebase="https://github.com/bejiihiu/faceit-sidebar-rail/releases/download/v1.1.4/faceit-sidebar-rail-1.1.4-chrome.crx" version="1.1.4" hash_sha256="380605294a791d31dc8f7eacfabfba1e237ada10663c45713c7c7099d3bffdc2" codehash="380605294a791d31dc8f7eacfabfba1e237ada10663c45713c7c7099d3bffdc2" size="265208" />
+    <updatecheck codebase="https://github.com/bejiihiu/faceit-sidebar-rail/releases/download/v1.2.0/faceit-sidebar-rail-1.2.0-chrome.crx" version="1.2.0" hash_sha256="0e76d9752e3b775c591496ef1617b727a54e16d59801f25af099ce1f2e80db96" codehash="0e76d9752e3b775c591496ef1617b727a54e16d59801f25af099ce1f2e80db96" size="269690" />
   </app>
 </gupdate>

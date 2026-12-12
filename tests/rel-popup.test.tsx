@@ -89,6 +89,7 @@ describe("popup render + persisted state", () => {
         enabled: false,
         hint: false,
         hideDelay: 500,
+        side: "right" satisfies Settings["side"],
       } satisfies Settings,
     });
     vi.stubGlobal("chrome", mock.chrome);
@@ -102,6 +103,10 @@ describe("popup render + persisted state", () => {
     await waitFor(() =>
       expect(spinbutton(messages.en.hideDelayLabel).value).toBe("500"),
     );
+    // stored side:right renders selected (and disabled while master is off)
+    const rightRadio = screen.getByRole("radio", { name: messages.en.sideRight });
+    expect((rightRadio as HTMLInputElement).checked).toBe(true);
+    expect((rightRadio as HTMLInputElement).disabled).toBe(true);
   });
 
   it("recovers malformed stored values through shared runtime validation", async () => {
@@ -469,7 +474,7 @@ describe("aria wiring + keyboard", () => {
     }
   });
 
-  it("tab order: enabled -> hide-delay -> hint (redesigned layout); no keyboard command; reset reachable after hint", async () => {
+  it("tab order: enabled -> side radio group -> hide-delay -> hint; reset reachable after hint", async () => {
     const user = userEvent.setup();
     await renderReady();
     const t = messages.en;
@@ -477,11 +482,15 @@ describe("aria wiring + keyboard", () => {
     const enabled = checkbox(t.enabledLabel);
     const hint = checkbox(t.hintLabel);
     const delay = spinbutton(t.hideDelayLabel);
+    const side = screen.getByRole("radio", { name: t.sideLeft });
 
-    // DOM order in the redesigned popup is Sidebar card (enabled, delay),
-    // then Hint card (hint), then the footer reset button
+    // DOM order: Sidebar card (enabled, side radios, delay), then Hint
+    // card (hint), then the footer reset button. Native radios are one
+    // tab stop (the checked one), so Left lands here by default.
     await user.tab();
     expect(document.activeElement).toBe(enabled);
+    await user.tab();
+    expect(document.activeElement).toBe(side);
     await user.tab();
     expect(document.activeElement).toBe(delay);
     await user.tab();

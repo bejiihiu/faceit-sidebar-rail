@@ -12,17 +12,22 @@ import { clampInt } from "./clamp";
 export const SETTINGS_KEY = "settings";
 
 /** Bump this and register a step in `migrations` whenever a stored field changes meaning. */
-export const SETTINGS_VERSION = 1;
+export const SETTINGS_VERSION = 2;
+
+/** Which screen edge the rail slides from. */
+export type SidebarSide = "left" | "right";
 
 export type Settings = {
   /** Schema version of the stored payload. Stamped on every write, never edited by the UI. */
   version: number;
   /** Master switch. Off means the extension leaves the page exactly as FACEIT shipped it. */
   enabled: boolean;
-  /** Show a thin grab-handle hint at the left edge. */
+  /** Show a thin grab-handle hint at the configured edge. */
   hint: boolean;
   /** How long the pointer has to be away before the rail closes, in milliseconds. */
   hideDelay: number;
+  /** Screen edge the rail is anchored to. */
+  side: SidebarSide;
 };
 
 export const HIDE_DELAY_RANGE = { min: 0, max: 2000 } as const;
@@ -32,6 +37,7 @@ export const DEFAULT_SETTINGS: Settings = {
   enabled: true,
   hint: true,
   hideDelay: 250,
+  side: "left",
 };
 
 type RawSettings = Record<string, unknown>;
@@ -43,11 +49,14 @@ type Migration = {
   run: (raw: RawSettings) => RawSettings;
 };
 
-/**
- * Empty on the first release. Add a step here and bump SETTINGS_VERSION when 1.0 changes a field,
- * e.g. `{ to: 2, run: (raw) => ({ ...raw, hideDelay: 300 }) }`.
- */
-const migrations: readonly Migration[] = [];
+const migrations: readonly Migration[] = [
+  {
+    // v1 payloads predate the side choice; left is what v1 always did, and
+    // any stray side field in a v1 payload is junk from a schema without it
+    to: 2,
+    run: (raw) => ({ ...raw, side: "left" }),
+  },
+];
 
 function isRecord(value: unknown): value is RawSettings {
   try {
@@ -79,6 +88,7 @@ export function coerceSettings(raw: unknown): Settings {
   const source = isRecord(raw) ? raw : {};
   const enabled = safeGet(source, "enabled");
   const hint = safeGet(source, "hint");
+  const side = safeGet(source, "side");
   return {
     version: SETTINGS_VERSION,
     enabled:
@@ -89,6 +99,7 @@ export function coerceSettings(raw: unknown): Settings {
       HIDE_DELAY_RANGE,
       DEFAULT_SETTINGS.hideDelay,
     ),
+    side: side === "right" || side === "left" ? side : DEFAULT_SETTINGS.side,
   };
 }
 

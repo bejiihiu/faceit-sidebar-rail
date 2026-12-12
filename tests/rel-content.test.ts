@@ -6,6 +6,7 @@ import {
   RAIL_OFF,
   RAIL_ON,
   RAIL_ROOT_ATTR,
+  RAIL_SIDE_ATTR,
   RAIL_WIDTH_PX,
   RAIL_WIDTH_VAR,
 } from "../src/shared/rail";
@@ -17,7 +18,8 @@ import {
 
 import { createChromeStorageMock } from "./chrome-storage-mock";
 
-const OWN_ROOT_ATTRS = [RAIL_ROOT_ATTR, RAIL_HINT_ATTR];
+// v2: the side attr joined the extension-owned root contract alongside root/hint
+const OWN_ROOT_ATTRS = [RAIL_ROOT_ATTR, RAIL_HINT_ATTR, RAIL_SIDE_ATTR];
 
 function root(): HTMLElement {
   const element = document.documentElement;
@@ -40,6 +42,7 @@ afterEach(() => {
   if (document.documentElement) {
     document.documentElement.removeAttribute(RAIL_ROOT_ATTR);
     document.documentElement.removeAttribute(RAIL_HINT_ATTR);
+    document.documentElement.removeAttribute(RAIL_SIDE_ATTR);
     document.documentElement.style.removeProperty(RAIL_WIDTH_VAR);
   }
 });
@@ -69,6 +72,7 @@ describe("document_start + root attribute contract", () => {
 
     expect(railRootValue()).toBe(RAIL_OFF);
     expect(hintValue()).toBe(RAIL_OFF);
+    expect(root().getAttribute(RAIL_SIDE_ATTR)).toBe(DEFAULT_SETTINGS.side);
     expect(widthValue()).toBe(`${RAIL_WIDTH_PX}px`);
     expect(widthValue()).toBe("224px");
     expect(root().getAttribute("data-faceit-preexisting")).toBe("keep");

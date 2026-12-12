@@ -286,3 +286,80 @@ describe("popup states", () => {
     expect(label.textContent).toBe(messages.ru.resetDefaults);
   });
 });
+
+describe("sidebar side segmented control", () => {
+  function radio(name: string): HTMLInputElement {
+    const element = screen.getByRole("radio", { name });
+    if (!(element instanceof HTMLInputElement))
+      throw new Error(`Not a radio: ${name}`);
+    return element;
+  }
+
+  it("renders Left checked by default in English and persists Right via storage", async () => {
+    await renderEnglish();
+    const user = userEvent.setup();
+
+    const group = screen.getByRole("radiogroup", {
+      name: messages.en.sideLabel,
+    });
+    expect(group).toBeTruthy();
+    expect(radio(messages.en.sideLeft).checked).toBe(true);
+    expect(radio(messages.en.sideRight).checked).toBe(false);
+    expect(screen.getByText(messages.en.sideDescription)).toBeTruthy();
+
+    await user.click(radio(messages.en.sideRight));
+    await waitFor(() => expect(storedSettings().side).toBe("right"));
+    expect(radio(messages.en.sideRight).checked).toBe(true);
+
+    await user.click(radio(messages.en.sideLeft));
+    await waitFor(() => expect(storedSettings().side).toBe("left"));
+  });
+
+  it("renders Russian side labels and persists the choice", async () => {
+    render(<App locale="ru" />);
+    await waitFor(() =>
+      expect(checkbox(messages.ru.enabledLabel).checked).toBe(true),
+    );
+    const user = userEvent.setup();
+
+    expect(radio(messages.ru.sideLeft).checked).toBe(true);
+    await user.click(radio(messages.ru.sideRight));
+    await waitFor(() => expect(storedSettings().side).toBe("right"));
+    expect(screen.getByText(messages.ru.sideDescription)).toBeTruthy();
+  });
+
+  it("disables both radios under master-off with disabledCopy describedby wiring", async () => {
+    await renderEnglish();
+    const user = userEvent.setup();
+
+    await user.click(radio(messages.en.sideRight));
+    await waitFor(() => expect(storedSettings().side).toBe("right"));
+    await user.click(checkbox(messages.en.enabledLabel));
+    await waitFor(() => expect(storedSettings().enabled).toBe(false));
+
+    for (const name of [messages.en.sideLeft, messages.en.sideRight]) {
+      const input = radio(name);
+      expect(input.disabled).toBe(true);
+      expect(input.getAttribute("aria-describedby") ?? "").toContain(
+        "disabled-copy",
+      );
+    }
+    // persisted choice survives the disabled render
+    expect(radio(messages.en.sideRight).checked).toBe(true);
+    expect(screen.getByText(messages.en.disabledCopy)).toBeTruthy();
+  });
+
+  it("reset to defaults restores side:left", async () => {
+    await renderEnglish();
+    const user = userEvent.setup();
+
+    await user.click(radio(messages.en.sideRight));
+    await waitFor(() => expect(storedSettings().side).toBe("right"));
+
+    await user.click(
+      screen.getByRole("button", { name: messages.en.resetDefaults }),
+    );
+    await waitFor(() => expect(storedSettings()).toEqual(DEFAULT_SETTINGS));
+    expect(radio(messages.en.sideLeft).checked).toBe(true);
+  });
+});

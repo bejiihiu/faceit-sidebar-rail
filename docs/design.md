@@ -47,6 +47,9 @@ and unit suffixes truncate or wrap without horizontal overflow. Browser `color-s
   out-of-range values to `0..2000`, normalizes integers, applies `step=50`, supports ArrowUp /
   ArrowDown +50 / -50 clamped adjustment, Enter commit, and blur restore. Final persistence is
   re-clamped by shared `coerceSettings`.
+- `SegmentedControl`: native radio inputs in wrapping labels inside a `role="radiogroup"`; checked
+  option carries the accent fill, `:focus-visible` outlines the label text, disabled options keep
+  their persisted selection readable.
 - `Card`: quiet raised section surface; `SectionTitle` names the section.
 - `Header`: packaged extension icon, product title, one-line subtitle, and real `version` from
   `chrome.runtime.getManifest()`.
@@ -57,10 +60,12 @@ and unit suffixes truncate or wrap without horizontal overflow. Browser `color-s
 
 ### Sections and state
 
-- **Sidebar**: master `enabled`; `hideDelay`, integer milliseconds `0..2000`, default `250`.
+- **Sidebar**: master `enabled`; `side`, a Left/Right segmented radio group (native radios, one tab
+  stop, arrow-key movement, `radiogroup` labelled by the field label, described by its helper text
+  plus the disabled note while master-off); `hideDelay`, integer milliseconds `0..2000`, default `250`.
 - **Hint**: `hint`, edge hint on/off.
 
-When `enabled=false`, `hint` + `hideDelay` render disabled but readable; persisted values remain
+When `enabled=false`, `side` + `hint` + `hideDelay` render disabled but readable; persisted values remain
 visible; shown copy says to turn on the rail. `hint`, `hideDelay`, and restoring `enabled` never
 invent extra settings. Honest `role="alert"` error region reports shared `chrome.storage.sync` read /
 write failure. There is no fake success state.
@@ -105,6 +110,11 @@ first track to `0` so `main` keeps full width, and the wrapper becomes a fixed o
 z-index 990 via `var(--rail-z, 990)`, below FACEIT's dialog layer `999`). Root
 `data-faceit-rail="off"` returns FACEIT to its shipped layout; disabling also untags the
 wrapper/shell while the root attributes and width variable stay on `<html>` set to off/width.
+`data-faceit-rail-side` selects the anchored edge: the wrapper fixes to the right with
+`translateX(100%)` closed under `side="right"` (shell grid collapse is unchanged - the sidebar
+track stays first), the hint pill mirrors to that edge, and the portaled friends tray
+(`[data-dialog-type="TRAY"]`, anchored to `main`'s edge) is offset by the rail width so the
+collapsed shell does not drag it over the rail in either mode.
 The hint is a shadow-DOM host (z-index 989, 8x56 hit area around a 4x48 pill) containing a real
 `<button>` with a localized aria-label and `aria-expanded`, rendered only when enabled + hint +
 sidebar exist, and removed otherwise; clicking it opens the rail (the button toggles when reached

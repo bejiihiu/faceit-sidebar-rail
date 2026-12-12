@@ -4,15 +4,19 @@ export type Locale = (typeof LOCALES)[number];
 
 const en = {
   title: "FACEIT Sidebar Rail",
-  subtitle: "Reveal the sidebar from the left edge without taking page width.",
+  subtitle: "Reveal the sidebar from the screen edge without taking page width.",
   version: "Version",
   sectionSidebar: "Sidebar",
   sectionHint: "Hint",
   enabledLabel: "Rail enabled",
   enabledDescription:
-    "Keep FACEIT full width and reveal the sidebar from the left edge.",
+    "Keep FACEIT full width and reveal the sidebar from the screen edge.",
+  sideLabel: "Sidebar side",
+  sideDescription: "Which edge the rail slides from.",
+  sideLeft: "Left",
+  sideRight: "Right",
   hintLabel: "Edge hint shown",
-  hintDescription: "Show a thin handle at the left edge.",
+  hintDescription: "Show a thin handle at the screen edge.",
   hideDelayLabel: "Delay before closing",
   hideDelayDescription:
     "How long the rail stays open after the pointer leaves.",
@@ -31,15 +35,19 @@ export const messages: Record<Locale, Record<MessageKey, string>> = {
   ru: {
     title: "FACEIT Sidebar Rail",
     subtitle:
-      "Панель появляется у левого края, а FACEIT остаётся на всю ширину.",
+      "Панель появляется у края экрана, а FACEIT остаётся на всю ширину.",
     version: "Версия",
     sectionSidebar: "Сайдбар",
     sectionHint: "Подсказка",
     enabledLabel: "Боковая панель включена",
     enabledDescription:
-      "FACEIT остаётся на всю ширину; панель появляется у левого края.",
-    hintLabel: "Подсказка у левого края",
-    hintDescription: "Показывать тонкую ручку у левого края.",
+      "FACEIT остаётся на всю ширину; панель появляется у края экрана.",
+    sideLabel: "Сторона панели",
+    sideDescription: "С какого края появляется панель.",
+    sideLeft: "Слева",
+    sideRight: "Справа",
+    hintLabel: "Подсказка у края экрана",
+    hintDescription: "Показывать тонкую ручку у края экрана.",
     hideDelayLabel: "Задержка перед закрытием",
     hideDelayDescription:
       "Сколько панель остаётся открытой после ухода указателя.",

@@ -4,6 +4,25 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- Sidebar side setting (schema v2): choose the left or right screen edge in the
+  popup's Sidebar section. Existing v1 settings migrate to `side: "left"`;
+  the edge trigger, hint pill, overlay, and friends tray mirroring follow the
+  chosen side, and flipping side while the rail is open closes it cleanly.
+
+### Fixed
+
+- Friends tray no longer sits on top of the rail: the tray is portaled inside
+  `main` and anchored to main's edge, so the collapsed shell grid used to
+  drag it from beside the sidebar (x=232) over the rail (x=8). The rail
+  stylesheet now offsets it beside the rail in both side modes.
+- Rail no longer stays open after moving away with focus parked in the
+  sidebar (for example on the friends trigger): focus inside a portaled
+  popup no longer pins the rail, an open friends tray does not let trigger
+  focus block closing, and SPA route changes clear the stale inside state
+  from the previous page.
+
 ## [1.1.4] - 2026-12-13
 
 ### Fixed
