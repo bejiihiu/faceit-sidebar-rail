@@ -39,9 +39,9 @@ button {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  width: 320px;
+  width: 448px;
   max-width: 100%;
-  min-width: min(320px, 100%);
+  min-width: min(448px, 100%);
   margin-inline: auto;
   padding: 16px;
   background: var(--rail-surface);

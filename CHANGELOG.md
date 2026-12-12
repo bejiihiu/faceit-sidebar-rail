@@ -4,6 +4,14 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [1.1.2] - 2026-12-12
+
+### Changed
+
+- Popup target width increased from 320px to 448px (+40%) so helper text and
+  long labels fit on single lines at the natural popup size; narrow pinned
+  panels keep the stacked layout from 1.1.1.
+
 ## [1.1.1] - 2026-12-12
 
 ### Fixed
