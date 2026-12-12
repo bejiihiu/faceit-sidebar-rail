@@ -16,7 +16,7 @@ export function Footer({ resetLabel, onReset }: FooterProps): ReactElement {
         type="button"
       >
         <Icon className="shrink-0" name="reset" size={16} />
-        <span className="truncate">{resetLabel}</span>
+        <span className="min-w-0 text-center">{resetLabel}</span>
       </button>
     </footer>
   );

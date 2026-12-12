@@ -272,4 +272,17 @@ describe("popup states", () => {
       screen.getByRole("button", { name: messages.ru.resetDefaults }),
     ).toBeTruthy();
   });
+
+  it("does not truncate the reset label so long locales can wrap", async () => {
+    render(<App locale="ru" />);
+    await waitFor(() =>
+      expect(checkbox(messages.ru.enabledLabel).checked).toBe(true),
+    );
+
+    // jsdom has no layout; assert class/structure only, not wrapping geometry.
+    const label = screen.getByText(messages.ru.resetDefaults);
+    expect(label.classList.contains("truncate")).toBe(false);
+    expect(label.classList.contains("min-w-0")).toBe(true);
+    expect(label.textContent).toBe(messages.ru.resetDefaults);
+  });
 });
