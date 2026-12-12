@@ -6,6 +6,15 @@ All notable changes to this project are documented here.
 
 ### Added
 
+- Tag-triggered release automation (`.github/workflows/release.yml`):
+  pushing `vX.Y.Z` runs a verify/build/package gate, then independent
+  jobs publish GitHub Release assets, submit the Firefox ZIP to AMO and
+  the Edge ZIP to Edge Add-ons via their APIs, and bot-commit regenerated
+  self-hosted update manifests to `main`. Publish logic lives in
+  `scripts/publish/` (pure Node, injected fetch for offline tests);
+  `docs/automation.md` inventories the required GitHub Secrets and stays
+  honest about first-submission limits and the manual Chrome Web Store
+  path. Nothing publishes until the owner sets those secrets and tags.
 - Sidebar side setting (schema v2): choose the left or right screen edge in the
   popup's Sidebar section. Existing v1 settings migrate to `side: "left"`;
   the edge trigger, hint pill, overlay, and friends tray mirroring follow the

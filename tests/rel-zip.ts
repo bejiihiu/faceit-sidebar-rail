@@ -105,7 +105,10 @@ function isBenignLiteralHit(word: string, text: string, index: number, snippet: 
     return /[A-Za-z0-9_-]/.test(before ?? "");
   }
   if (lowerWord === "password") return BENIGN_PASSWORD_SNIPPET.test(snippet);
-  if (lowerWord === "token") return BENIGN_TOKEN_SNIPPET.test(snippet);
+  if (lowerWord === "token") {
+    if (BENIGN_TOKEN_SNIPPET.test(snippet)) return true;
+    // fall through to the slot-naming triage below (env names, secrets.*)
+  }
   // Angle-bracket placeholders in documented commands (e.g. `--api-key <AMO_API_KEY>`
   // in docs/updates.md) name a value to supply later - they are not credentials.
   if (
@@ -113,7 +116,23 @@ function isBenignLiteralHit(word: string, text: string, index: number, snippet: 
     /<[A-Z][A-Z0-9_ -]*>/.test(snippet)
   )
     return true;
-  return false; // AKIA / BEGIN PRIVATE KEY / apikey / api_key / secret have no other benign context here
+  // CI credential slots (added deliberately with the release workflow):
+  // naming a slot is not a credential value - `EDGE_CLIENT_SECRET`,
+  // `secrets.GITHUB_TOKEN`, `gh secret set`, `clientSecret` all *refer* to
+  // a value supplied later. A bare word, or an assignment of a literal,
+  // stays flagged (and the strict shape scan above still fails literals).
+  if (["secret", "token", "apikey", "api_key"].includes(lowerWord)) {
+    if (/gh secret\b/i.test(snippet)) return true;
+    if (/missing required secrets?/i.test(snippet)) return true;
+    // the documented Edge header scheme name (`Authorization: ApiKey ...`)
+    // labels the slot type, never a value; assignment shapes still fail above
+    if (lowerWord === "apikey" && /\bApiKey\b/.test(snippet)) return true;
+    // the OAuth endpoint path segment (/oauth2/v2.0/token) names a route
+    if (lowerWord === "token" && /oauth2/i.test(snippet)) return true;
+    const identifiers = snippet.match(/[A-Za-z0-9_]+/g) ?? [];
+    return identifiers.some((id) => id.toLowerCase().includes(lowerWord) && id.length > lowerWord.length);
+  }
+  return false; // AKIA / BEGIN PRIVATE KEY have no benign context here
 }
 
 export function scanLiteralWords(text: string): LiteralHit[] {

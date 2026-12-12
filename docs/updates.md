@@ -23,13 +23,31 @@ Nothing in the extension is involved. The release flow is:
    `package.json` and the lockfile in sync; every manifest derives its
    version from `package.json`).
 2. Build and package the store targets (`npm run package:all` builds all).
-3. Upload each zip to its store listing and publish after review.
+3. Upload each zip to its store listing and publish after review. In CI
+   a pushed `vX.Y.Z` tag does this through the store APIs — AMO and Edge
+   Add-ons automatically, with the Chrome ZIP published as a GitHub
+   Release asset (Chrome Web Store submission stays manual). Setup,
+   GitHub Secrets inventory, and per-job triage: `docs/automation.md`. The
+   manual upload remains the fallback when CI credentials are absent.
 4. Browsers with the store install auto-update on their own schedule once
    the new version is live. Existing users on a browser older than
    `minimum_chrome_version` (Chromium) or the Firefox floor (140.0 desktop /
    142.0 Android) stop receiving updates silently — that is the documented
    browser behaviour, so raise those floors only deliberately (they live in
    `scripts/targets.mjs`).
+
+## Automated releases (GitHub Actions)
+
+`.github/workflows/release.yml` runs only on `v*` tag pushes. Its gate
+job verifies tag == `package.json` version, then typecheck/lint/full
+tests, then per-target packaging; the publish jobs (GitHub Release
+assets, AMO, Edge Add-ons, update-manifest bot-commit to `main`) each
+need only that gate, so one store failing cannot cancel the others.
+Honest limits, detailed in `docs/automation.md`: the Edge API updates
+an already-published Partner Center product (first submission stays
+manual), AMO first submission uses the documented create-or-edit
+fallback after upload validation, and nothing publishes until the
+owner sets the GitHub Secrets named there and pushes a tag.
 
 ## Self-hosted Firefox
 

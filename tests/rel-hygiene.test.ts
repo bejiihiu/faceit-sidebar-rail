@@ -98,7 +98,12 @@ describe("forbidden patterns in shipped source (src + scripts)", () => {
   });
 
   it("no network APIs in shipped source; scripts http(s) only the two FACEIT match patterns", () => {
-    for (const file of shippedFiles()) {
+    // CI publish scripts (scripts/publish/) are the one deliberate exception:
+    // they run only in GitHub Actions, never in the extension bundle, and
+    // their whole job is calling store APIs. The fetch ban still covers
+    // src/ and every other script, and publish URLs get their own allowlist.
+    const isPublishScript = (file: string) => file.includes(`${sep}publish${sep}`);
+    for (const file of shippedFiles().filter((f) => !isPublishScript(f))) {
       const text = readText(file);
       expect(text, file).not.toMatch(/\bfetch\s*\(/);
       expect(text, file).not.toMatch(/\bXMLHttpRequest\b/);
@@ -114,16 +119,24 @@ describe("forbidden patterns in shipped source (src + scripts)", () => {
       // need their real Pages/GitHub URLs in the build scripts (never in
       // shipped src/. the google.com string is the Omaha XML namespace
       // identifier Chrome matches on, not a fetched URL). Everything else
-      // stays FACEIT-patterns only.
-      const allowedScriptUrls = [
-        "https://www.faceit.com/*",
-        "https://faceit.com/*",
-        "https://bejiihiu.github.io/faceit-sidebar-rail",
-        "https://bejiihiu.github.io/faceit-sidebar-rail/updates/chrome/updates.xml",
-        "https://bejiihiu.github.io/faceit-sidebar-rail/updates/firefox/update.json",
-        'https://github.com/${GITHUB_REPOSITORY}/releases/download/v${version}/${fileName}`;',
-        "http://www.google.com/update2/response",
-      ];
+      // stays FACEIT-patterns only. Publish scripts may additionally name
+      // the two store API bases their CI job exists to call.
+      const allowedScriptUrls = isPublishScript(file)
+        ? [
+            "https://addons.mozilla.org/api/v5",
+            "https://api.addons.microsoftedge.microsoft.com",
+            "https://api.addons.microsoftedge.microsoft.com/.default",
+            "https://login.microsoftonline.com",
+          ]
+        : [
+            "https://www.faceit.com/*",
+            "https://faceit.com/*",
+            "https://bejiihiu.github.io/faceit-sidebar-rail",
+            "https://bejiihiu.github.io/faceit-sidebar-rail/updates/chrome/updates.xml",
+            "https://bejiihiu.github.io/faceit-sidebar-rail/updates/firefox/update.json",
+            'https://github.com/${GITHUB_REPOSITORY}/releases/download/v${version}/${fileName}`;',
+            "http://www.google.com/update2/response",
+          ];
       for (const url of urls) {
         expect(allowedScriptUrls, `${file} ${url}`).toContain(url);
       }

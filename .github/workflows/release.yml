@@ -1,0 +1,257 @@
+# Tag-triggered release publishing. Push a git tag vX.Y.Z whose version
+# matches package.json; the gate job builds and verifies everything, then
+# four independent jobs publish (GitHub Release assets, AMO, Edge Add-ons,
+# self-hosted update manifests). See docs/automation.md for the GitHub
+# Secrets inventory and the full release flow.
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+# Least privilege by default; only the release-asset and manifest jobs
+# widen contents to write (per-job permissions below).
+permissions:
+  contents: read
+
+# One run per tag at a time, never cancel a release in flight. Reruns of
+# the same tag queue instead of racing the publish APIs.
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+  queue: max
+
+jobs:
+  gate:
+    name: Gate (verify + build + package)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout tag
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Node 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Verify tag matches package.json version
+        env:
+          TAG_NAME: ${{ github.ref_name }}
+        run: node scripts/publish/verify-tag.mjs "$TAG_NAME"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Test
+        run: npm test
+
+      - name: Package edge
+        run: npm run package:edge
+
+      - name: Package chrome
+        run: npm run package:chrome
+
+      - name: Package firefox
+        run: npm run package:firefox
+
+      - name: Package firefox-selfhosted
+        run: npm run package:firefox-selfhosted
+
+      - name: Warn when the CRX key is absent
+        if: env.CRX_PRIVATE_PEM == ''
+        env:
+          CRX_PRIVATE_PEM: ${{ secrets.CRX_PRIVATE_PEM }}
+        run: echo "::warning::CRX_PRIVATE_PEM is not set; skipping chrome-selfhosted CRX packaging, so updates/chrome/updates.xml will not be regenerated either"
+
+      # The CRX signing key exists ONLY as a GitHub Secrets entry. It is written
+      # to the gitignored release/keys/ path the packer already uses, and
+      # deleted again right after packaging; CI must never let pack-crx
+      # generate a fresh key (that would change the extension id), which
+      # is why this whole step is skipped when that entry is absent.
+      - name: Package chrome-selfhosted (CRX, only with key)
+        if: env.CRX_PRIVATE_PEM != ''
+        env:
+          CRX_PRIVATE_PEM: ${{ secrets.CRX_PRIVATE_PEM }}
+        run: |
+          mkdir -p release/keys
+          printf '%s\n' "$CRX_PRIVATE_PEM" > release/keys/crx-private.pem
+          npm run package:chrome-selfhosted
+          rm -rf release/keys
+
+      - name: Upload release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-assets
+          path: |
+            release/
+            !release/keys/
+            !release/keys/**
+          if-no-files-found: error
+          retention-days: 90
+
+  chrome:
+    name: Publish GitHub Release assets (Chrome ZIP et al.)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    needs: [gate]
+    if: ${{ !cancelled() && needs.gate.result == 'success' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Set up Node 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Download release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: release-assets
+          path: release
+
+      # Creates the release for the tag if absent, otherwise uploads with
+      # --clobber (script: scripts/publish/publish-github-release.mjs).
+      # No store credentials involved; Chrome Web Store publishing itself
+      # stays manual (see docs/automation.md).
+      - name: Publish GitHub Release assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG_NAME: ${{ github.ref_name }}
+        run: node scripts/publish/publish-github-release.mjs release
+
+  firefox:
+    name: Publish to AMO (Firefox)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    needs: [gate]
+    if: ${{ !cancelled() && needs.gate.result == 'success' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Set up Node 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Download release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: release-assets
+          path: release
+
+      - name: Publish Firefox ZIP to AMO
+        env:
+          AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
+          AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+        run: node scripts/publish/publish-firefox.mjs
+
+  edge:
+    name: Publish to Edge Add-ons
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    needs: [gate]
+    if: ${{ !cancelled() && needs.gate.result == 'success' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Set up Node 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Download release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: release-assets
+          path: release
+
+      # EDGE_TENANT_ID selects the legacy v1 OAuth flow when set; leave it
+      # unset for the current ApiKey flow (see docs/automation.md).
+      - name: Publish Edge ZIP to Edge Add-ons
+        env:
+          EDGE_CLIENT_ID: ${{ secrets.EDGE_CLIENT_ID }}
+          EDGE_CLIENT_SECRET: ${{ secrets.EDGE_CLIENT_SECRET }}
+          EDGE_TENANT_ID: ${{ secrets.EDGE_TENANT_ID }}
+          EDGE_EXTENSION_ID: ${{ secrets.EDGE_EXTENSION_ID }}
+        run: node scripts/publish/publish-edge.mjs
+
+  manifests:
+    name: Commit updated update-manifests to main
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    needs: [gate]
+    if: ${{ !cancelled() && needs.gate.result == 'success' }}
+    steps:
+      - name: Checkout tag (full history for the push to main)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Node 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Download release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: release-assets
+          path: release
+
+      - name: Regenerate Firefox update manifest
+        run: node scripts/generate-updates.mjs --channel firefox
+
+      # updates.xml can only be regenerated from the packed CRX bytes; the
+      # gate built one iff CRX_PRIVATE_PEM was present, so the artifact's
+      # presence is the condition (this job never sees the key itself).
+      - name: Regenerate Chrome update manifest (only when a CRX was built)
+        run: |
+          if ls release/*-chrome.crx >/dev/null 2>&1; then
+            node scripts/generate-updates.mjs --channel chrome
+          else
+            echo "::warning::no CRX in the gate artifacts (CRX_PRIVATE_PEM absent); keeping the committed updates/chrome/updates.xml unchanged"
+          fi
+
+      # Pushes the regenerated manifests onto main. Tag pushes are the only
+      # trigger and the commit carries [skip ci], so this cannot loop. If
+      # the push is rejected (branch protection, main moved), this job
+      # fails visibly - the store publish jobs are independent of it.
+      - name: Commit manifests to main when changed
+        env:
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add updates/firefox/update.json updates/chrome/updates.xml
+          if git diff --cached --quiet; then
+            echo "update manifests unchanged for ${TAG_NAME}; nothing to commit"
+            exit 0
+          fi
+          git commit -m "chore: update manifests for ${TAG_NAME} [skip ci]"
+          git push origin HEAD:main

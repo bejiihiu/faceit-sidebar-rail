@@ -25,7 +25,10 @@
     "package:firefox": "npm run build:firefox && node scripts/package.mjs --target firefox",
     "package:chrome-selfhosted": "npm run build:chrome-selfhosted && node scripts/package.mjs --target chrome-selfhosted && node scripts/pack-crx.mjs && node scripts/generate-updates.mjs --channel chrome",
     "package:firefox-selfhosted": "npm run build:firefox-selfhosted && node scripts/package.mjs --target firefox-selfhosted && node scripts/generate-updates.mjs --channel firefox",
-    "package:all": "npm run package:edge && npm run package:chrome && npm run package:firefox && npm run package:chrome-selfhosted && npm run package:firefox-selfhosted"
+    "package:all": "npm run package:edge && npm run package:chrome && npm run package:firefox && npm run package:chrome-selfhosted && npm run package:firefox-selfhosted",
+    "publish:chrome": "node scripts/publish/publish-github-release.mjs release",
+    "publish:firefox": "node scripts/publish/publish-firefox.mjs",
+    "publish:edge": "node scripts/publish/publish-edge.mjs"
   },
   "dependencies": {
     "react": "^19.3.1",

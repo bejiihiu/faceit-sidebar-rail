@@ -36,7 +36,9 @@ npm run package
   emit `dist-chrome/`, `dist-firefox/`, `dist-chrome-selfhosted/`, `dist-firefox-selfhosted/`;
   matching `package*` scripts produce the suffixed zips (plus `.xpi` / signed `.crx` where
   applicable) and regenerate the Pages update manifests under `updates/`. `npm run package:all`
-  does every target. See `docs/updates.md` for which channel auto-updates where.
+  does every target. See `docs/updates.md` for which channel auto-updates where,
+  and `docs/automation.md` for the tag-triggered GitHub Actions release
+  workflow (gate job, store publishing, GitHub Secrets inventory).
 - `npm run icons` regenerates the committed 16/32/48/128 PNG icons from `scripts/generate-icons.mjs`.
 
 ## Try it in Edge, Chrome, or Firefox

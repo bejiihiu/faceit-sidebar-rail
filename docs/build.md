@@ -106,6 +106,21 @@ For zipped submission, use `npm run package`, unzip `release/faceit-sidebar-rail
 submit the verified zip according to browser-store requirements; **Load unpacked** always points at a
 folder, not the zip.
 
+## CI release workflow
+
+`.github/workflows/release.yml` is the tag-triggered release pipeline
+(full contract, GitHub Secrets inventory, and triage in `docs/automation.md`).
+The gate job is the only builder: checkout at the tag, verify the tag
+matches `package.json`, `npm ci`, typecheck, lint, `npm test`, then
+explicit per-target packaging (`package:edge`, `package:chrome`,
+`package:firefox`, `package:firefox-selfhosted`) — never `package:all`
+blindly, because `package:chrome-selfhosted` must run only when the
+`CRX_PRIVATE_PEM` GitHub Secrets entry is present (its key file is written
+under `release/keys/`, deleted after packaging, and excluded from the
+uploaded artifact). Publish jobs download that artifact and call the
+scripts under `scripts/publish/`; no build logic lives in workflow
+shell steps.
+
 ## Troubleshooting
 
 - **Missing `content.css`.** Content CSS is emitted only because `src/content/index.ts` imports
