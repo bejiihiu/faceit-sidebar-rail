@@ -2,6 +2,24 @@
 
 All notable changes to this project are documented here.
 
+## [1.2.2] - 2026-12-13
+
+### Fixed
+
+- Popup switches are clickable on the visible track again: the decorative
+  switch track/thumb painted above the hidden checkbox and swallowed
+  clicks over the whole visible switch, leaving only thin invisible
+  strips above and below it live (the "click slightly below" feel). The
+  track, thumb, and segmented label text now opt out of pointer events,
+  so the hidden native inputs own their full 44px / option-sized hit
+  areas.
+
+### Added
+
+- GitHub repository link in the popup footer: a 44px icon-only button
+  next to Reset, opening the public repository in a new tab, with a
+  localized aria-label in English and Russian.
+
 ## [1.2.1] - 2026-12-13
 
 ### Changed

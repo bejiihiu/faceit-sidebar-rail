@@ -39,7 +39,13 @@ and unit suffixes truncate or wrap without horizontal overflow. Browser `color-s
 ### Components
 
 - `Switch`: native checkbox styled as a 44px hit-area toggle; Space keyboard support; visible
-  `:focus-visible`; hover, checked, disabled; `aria-label`; `aria-describedby`.
+  `:focus-visible`; hover, checked, disabled; `aria-label`; `aria-describedby`. The track and thumb
+  are paint only (`pointer-events: none` on both; the parent alone is not enough because a child's
+  default `auto` wins): the absolutely-positioned input covers the whole 44px box on top of them.
+  Before this, the positioned track/thumb painted above the input and swallowed clicks over the
+  visible track, leaving only ~10px invisible strips above and below it live — the "click slightly
+  below the switch" bug. The segmented label text follows the same rule (its radio covers the
+  option invisibly); the number field's unit suffix already opted out the same way.
 - `NumberField`: native `role="spinbutton"`, `type="number"`, `inputMode="numeric"`, `aria-label`,
   range metadata, `aria-valuetext`, unit suffix, `aria-invalid`, `aria-errormessage`, `aria-describedby`;
   `autoComplete="off"`. It preserves raw empty / in-progress drafts, shows out-of-range + invalid
@@ -53,9 +59,12 @@ and unit suffixes truncate or wrap without horizontal overflow. Browser `color-s
 - `Card`: quiet raised section surface; `SectionTitle` names the section.
 - `Header`: packaged extension icon, product title, one-line subtitle, and real `version` from
   `chrome.runtime.getManifest()`.
-- `Footer`: **Reset to defaults**, which calls shared `updateSettings` with `DEFAULT_SETTINGS` minus
-  `version`; shared runtime stamps `version`. No report-issue link is shown because `package.json`
-  has no real issue URL. No packaged-docs, options-page, external, or placeholder links.
+- `Footer`: **Reset to defaults** (flex-1), which calls shared `updateSettings` with
+  `DEFAULT_SETTINGS` minus `version`; shared runtime stamps `version`. Next to it, a 44px
+  icon-only GitHub link (octocat from Simple Icons, `target="_blank"`,
+  `rel="noreferrer noopener"`, localized `aria-label`) to the public repository; under 300px the
+  footer stacks so the link goes full-width instead of squeezing the reset label. No
+  report-issue, packaged-docs, options-page, or placeholder links.
 - `Icon`: small inline SVG, `aria-hidden`, no emoji; extension-listing art is generated PNG.
 
 ### Sections and state

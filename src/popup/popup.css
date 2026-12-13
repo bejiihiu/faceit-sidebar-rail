@@ -206,6 +206,9 @@ button {
   position: absolute;
   top: 50%;
   left: 50%;
+  /* pure paint over the input: if this swallows clicks, the whole visible
+     track goes dead and only the invisible strips around it respond */
+  pointer-events: none;
   width: 44px;
   height: 24px;
   border: 1px solid var(--rail-border-strong);
@@ -221,6 +224,8 @@ button {
   position: absolute;
   top: 50%;
   left: 4px;
+  /* parent's none does not cascade, so say it here too */
+  pointer-events: none;
   width: 16px;
   height: 16px;
   margin-top: -8px;
@@ -294,6 +299,8 @@ button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  /* clicks belong to the radio underneath, not to this paint layer */
+  pointer-events: none;
   min-height: 40px;
   border-radius: 4px;
   padding: 8px 16px;
@@ -439,14 +446,28 @@ button {
 }
 
 .app-footer {
+  display: flex;
+  gap: 8px;
   border-top: 1px solid var(--rail-border);
   padding-top: 12px;
+}
+
+.app-footer .reset-button {
+  flex: 1 1 auto;
+}
+
+.popup-button.github-button {
+  flex: 0 0 auto;
+  width: 44px;
+  padding: 8px;
 }
 
 .popup-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  /* the footer link is an <a>, so the button/input rule above misses it */
+  touch-action: manipulation;
   gap: 8px;
   width: 100%;
   min-width: 0;
@@ -533,6 +554,14 @@ button {
   .field-description {
     overflow-wrap: normal;
     word-break: normal;
+  }
+
+  .app-footer {
+    flex-direction: column;
+  }
+
+  .popup-button.github-button {
+    width: 100%;
   }
 }
 

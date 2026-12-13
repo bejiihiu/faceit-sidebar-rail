@@ -114,6 +114,32 @@ describe("design tokens", () => {
     expect(header).toContain("white-space: normal");
   });
 
+  it("keeps decorative overlays from swallowing clicks meant for the hidden input", () => {
+    // jsdom cannot hit-test, so this pins the CSS contract instead: the
+    // switch track/thumb are pure paint sitting on top of the input, and
+    // the segmented label text sits on top of its radio. If any of them
+    // takes pointer events again, the visible control becomes a dead zone
+    // and only the invisible strips around it stay clickable.
+    expect(popupCss).toMatch(
+      /\.switch-track\s*\{[^}]*pointer-events:\s*none/,
+    );
+    expect(popupCss).toMatch(
+      /\.switch-thumb\s*\{[^}]*pointer-events:\s*none/,
+    );
+    expect(popupCss).toMatch(
+      /\.segmented-text\s*\{[^}]*pointer-events:\s*none/,
+    );
+    expect(popupCss).toMatch(
+      /\.switch\s*\{[^}]*position:\s*relative/,
+    );
+    expect(popupCss).toMatch(
+      /\.switch-input\s*\{[^}]*position:\s*absolute[^}]*inset:\s*0/,
+    );
+    expect(popupCss).toMatch(
+      /\.segmented-input\s*\{[^}]*position:\s*absolute[^}]*inset:\s*0/,
+    );
+  });
+
   it("provides focus-visible, hover, active, disabled, truncation, and readable disabled styles", () => {
     expect(popupCss).toContain(":focus-visible");
     expect(popupCss).toContain(":hover");

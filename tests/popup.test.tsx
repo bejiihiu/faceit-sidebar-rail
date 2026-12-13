@@ -118,6 +118,27 @@ describe("popup settings", () => {
     expect(delay.value).toBe("2000");
   });
 
+  it("links to the GitHub repository from the footer in both locales", () => {
+    for (const locale of ["en", "ru"] as const) {
+      const { unmount } = render(<App locale={locale} />);
+      const link = screen.getByRole("link", {
+        name: messages[locale].githubLabel,
+      });
+      expect(link.getAttribute("href")).toBe(
+        "https://github.com/bejiihiu/faceit-sidebar-rail",
+      );
+      expect(link.getAttribute("target")).toBe("_blank");
+      expect(link.getAttribute("rel")).toContain("noreferrer");
+      expect(link.getAttribute("rel")).toContain("noopener");
+      // the reset control stays a real button next to the link
+      const reset = screen.getByRole("button", {
+        name: new RegExp(messages[locale].resetDefaults),
+      });
+      expect(reset.getAttribute("type")).toBe("button");
+      unmount();
+    }
+  });
+
   it("renders Russian UI", async () => {
     render(<App locale="ru" />);
 

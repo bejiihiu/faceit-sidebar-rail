@@ -234,6 +234,7 @@ export function App({ locale }: AppProps): React.JSX.Element {
       </form>
 
       <Footer
+        githubLabel={t("githubLabel")}
         onReset={() => {
           void resetToDefaults();
         }}

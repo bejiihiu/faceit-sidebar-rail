@@ -25,6 +25,7 @@ const en = {
   disabledCopy: "Turn on the rail to change these settings.",
   hintAriaLabel: "Open FACEIT sidebar",
   resetDefaults: "Reset to defaults",
+  githubLabel: "GitHub repository",
   storageFailed: "Settings could not be read or saved. Try again.",
 } as const;
 
@@ -56,6 +57,7 @@ export const messages: Record<Locale, Record<MessageKey, string>> = {
     disabledCopy: "Включите панель, чтобы изменить эти настройки.",
     hintAriaLabel: "Открыть боковую панель FACEIT",
     resetDefaults: "Восстановить значения по умолчанию",
+    githubLabel: "Репозиторий на GitHub",
     storageFailed:
       "Не удалось прочитать или сохранить настройки. Повторите попытку.",
   },

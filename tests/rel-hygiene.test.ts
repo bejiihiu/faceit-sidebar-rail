@@ -142,8 +142,15 @@ describe("forbidden patterns in shipped source (src + scripts)", () => {
       }
     }
 
+    // popup-footer github link (1.2.2) is the one deliberate exception:
+    // a plain anchor href the user clicks, never fetched. Every other
+    // http(s) string stays banned from shipped source.
+    const allowedSrcUrls = ["https://github.com/bejiihiu/faceit-sidebar-rail"];
     for (const file of srcFiles()) {
-      expect(readText(file), file).not.toMatch(/https?:\/\//i);
+      const urls = [...readText(file).matchAll(/https?:\/\/[^\s"']+/g)].flatMap((m) => (m[0] ? [m[0]] : []));
+      for (const url of urls) {
+        expect(allowedSrcUrls, `${file} ${url}`).toContain(url);
+      }
     }
   });
 

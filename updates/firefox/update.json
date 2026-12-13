@@ -3,8 +3,8 @@
     "faceit-sidebar-rail@bejiihiu.github.io": {
       "updates": [
         {
-          "version": "1.2.1",
-          "update_link": "https://github.com/bejiihiu/faceit-sidebar-rail/releases/download/v1.2.1/faceit-sidebar-rail-1.2.1-firefox-selfhosted.xpi",
+          "version": "1.2.2",
+          "update_link": "https://github.com/bejiihiu/faceit-sidebar-rail/releases/download/v1.2.2/faceit-sidebar-rail-1.2.2-firefox-selfhosted.xpi",
           "applications": {
             "gecko": {
               "strict_min_version": "140.0"
