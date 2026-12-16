@@ -12,7 +12,7 @@ import { clampInt } from "./clamp";
 export const SETTINGS_KEY = "settings";
 
 /** Bump this and register a step in `migrations` whenever a stored field changes meaning. */
-export const SETTINGS_VERSION = 2;
+export const SETTINGS_VERSION = 3;
 
 /** Which screen edge the rail slides from. */
 export type SidebarSide = "left" | "right";
@@ -26,17 +26,22 @@ export type Settings = {
   hint: boolean;
   /** How long the pointer has to be away before the rail closes, in milliseconds. */
   hideDelay: number;
+  /** How long the pointer has to stay at the edge before the rail opens, in milliseconds. */
+  openDelay: number;
   /** Screen edge the rail is anchored to. */
   side: SidebarSide;
 };
 
 export const HIDE_DELAY_RANGE = { min: 0, max: 2000 } as const;
 
+export const OPEN_DELAY_RANGE = { min: 0, max: 1000 } as const;
+
 export const DEFAULT_SETTINGS: Settings = {
   version: SETTINGS_VERSION,
   enabled: true,
   hint: true,
   hideDelay: 250,
+  openDelay: 0,
   side: "left",
 };
 
@@ -55,6 +60,13 @@ const migrations: readonly Migration[] = [
     // any stray side field in a v1 payload is junk from a schema without it
     to: 2,
     run: (raw) => ({ ...raw, side: "left" }),
+  },
+  {
+    // v2 opened instantly on edge hover, so v3 stamps 0 and keeps instant
+    // opening until the user opts into a dwell - behaviour does not change
+    // under existing users just because the schema moved
+    to: 3,
+    run: (raw) => ({ ...raw, openDelay: 0 }),
   },
 ];
 
@@ -98,6 +110,11 @@ export function coerceSettings(raw: unknown): Settings {
       safeGet(source, "hideDelay"),
       HIDE_DELAY_RANGE,
       DEFAULT_SETTINGS.hideDelay,
+    ),
+    openDelay: clampInt(
+      safeGet(source, "openDelay"),
+      OPEN_DELAY_RANGE,
+      DEFAULT_SETTINGS.openDelay,
     ),
     side: side === "right" || side === "left" ? side : DEFAULT_SETTINGS.side,
   };

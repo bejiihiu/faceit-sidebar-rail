@@ -73,7 +73,7 @@ describe("popup render + persisted state", () => {
     expect(screen.getByText(t.hintDescription)).toBeTruthy();
     expect(screen.getByText(t.hideDelayLabel)).toBeTruthy();
     expect(screen.getByText(t.hideDelayDescription)).toBeTruthy();
-    expect(screen.getByText(t.hideDelayUnit)).toBeTruthy();
+    expect(screen.getAllByText(t.hideDelayUnit)).toHaveLength(2);
 
     expect(checkbox(t.enabledLabel).checked).toBe(DEFAULT_SETTINGS.enabled);
     expect(checkbox(t.hintLabel).checked).toBe(DEFAULT_SETTINGS.hint);
@@ -89,6 +89,7 @@ describe("popup render + persisted state", () => {
         enabled: false,
         hint: false,
         hideDelay: 500,
+        openDelay: 0,
         side: "right" satisfies Settings["side"],
       } satisfies Settings,
     });
@@ -474,7 +475,7 @@ describe("aria wiring + keyboard", () => {
     }
   });
 
-  it("tab order: enabled -> side radio group -> hide-delay -> hint; reset reachable after hint", async () => {
+  it("tab order: enabled -> side radio group -> hide-delay -> open-delay -> hint; reset reachable after hint", async () => {
     const user = userEvent.setup();
     await renderReady();
     const t = messages.en;
@@ -482,17 +483,21 @@ describe("aria wiring + keyboard", () => {
     const enabled = checkbox(t.enabledLabel);
     const hint = checkbox(t.hintLabel);
     const delay = spinbutton(t.hideDelayLabel);
+    const openDelay = spinbutton(t.openDelayLabel);
     const side = screen.getByRole("radio", { name: t.sideLeft });
 
-    // DOM order: Sidebar card (enabled, side radios, delay), then Hint
-    // card (hint), then the footer reset button. Native radios are one
-    // tab stop (the checked one), so Left lands here by default.
+    // DOM order: Sidebar card (enabled, side radios, hide-delay,
+    // open-delay), then Hint card (hint), then the footer reset button.
+    // Native radios are one tab stop (the checked one), so Left lands
+    // here by default.
     await user.tab();
     expect(document.activeElement).toBe(enabled);
     await user.tab();
     expect(document.activeElement).toBe(side);
     await user.tab();
     expect(document.activeElement).toBe(delay);
+    await user.tab();
+    expect(document.activeElement).toBe(openDelay);
     await user.tab();
     expect(document.activeElement).toBe(hint);
     await user.tab();
@@ -687,7 +692,7 @@ describe("locale", () => {
       expect(checkbox(t.enabledLabel)).toBeTruthy();
       expect(checkbox(t.hintLabel)).toBeTruthy();
       expect(spinbutton(t.hideDelayLabel)).toBeTruthy();
-      expect(screen.getByText(t.hideDelayUnit)).toBeTruthy();
+      expect(screen.getAllByText(t.hideDelayUnit)).toHaveLength(2);
       await waitFor(() => expect(checkbox(t.enabledLabel).checked).toBe(true));
     }
   });

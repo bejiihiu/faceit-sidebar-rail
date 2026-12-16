@@ -267,7 +267,7 @@ describe("popup states", () => {
     expect(screen.getByText(messages.ru.disabledCopy)).toBeTruthy();
     expect(screen.getByText(messages.ru.sectionSidebar)).toBeTruthy();
     expect(screen.getByText(messages.ru.sectionHint)).toBeTruthy();
-    expect(screen.getByText(messages.ru.hideDelayUnit)).toBeTruthy();
+    expect(screen.getAllByText(messages.ru.hideDelayUnit)).toHaveLength(2);
     expect(
       screen.getByRole("button", { name: messages.ru.resetDefaults }),
     ).toBeTruthy();

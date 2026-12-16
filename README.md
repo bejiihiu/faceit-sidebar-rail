@@ -17,9 +17,9 @@ used for your settings.
 
 - **Microsoft Edge:** [Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/faceit-%D0%B1%D0%BE%D0%BA%D0%BE%D0%B2%D0%B0%D1%8F-%D0%BF%D0%B0%D0%BD%D0%B5%D0%BB%D1%8C/lemkaplmjfgklcfifagjgondhfhljemp)
 - **Firefox:** [Firefox Add-ons (AMO)](https://addons.mozilla.org/ru/firefox/addon/faceit-sidebar-rail/)
-- **Chrome:** manual install from the [latest GitHub release](https://github.com/bejiihiu/faceit-sidebar-rail/releases/latest) zip (unzip → `chrome://extensions` → Developer mode → Load unpacked). Store listing coming soon.
+- **Chrome:** manual install from the [latest GitHub release](https://github.com/bejiihiu/faceit-sidebar-rail/releases/latest) zip (unzip → `chrome://extensions` → Developer mode → Load unpacked). Updates are manual for unpacked installs; we deliberately do not use the Chrome Web Store.
 
-Store installs update automatically after each certified release.
+Store installs update automatically after each certified release. The Chrome unpacked install above is the exception: update it manually by downloading the new zip.
 
 ## Usage
 
@@ -27,7 +27,8 @@ Store installs update automatically after each certified release.
 2. Move the mouse to the left (or right) edge of the window — the sidebar
    slides in. Move away and it slides back after the configured delay.
 3. Click the toolbar icon to change settings: rail on/off, side
-   (left/right), edge hint handle, and close delay (0–2000 ms).
+   (left/right), edge hint handle, open delay (0–1000 ms), and close
+   delay (0–2000 ms).
 4. Keyboard: Tab into the sidebar opens it, Escape closes it.
    Touch: tap outside closes it.
 

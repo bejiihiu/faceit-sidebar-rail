@@ -156,3 +156,69 @@ describe("popup settings", () => {
     );
   });
 });
+
+describe("popup openDelay field", () => {
+  it("renders the default 0 and persists a committed 300", async () => {
+    render(<App locale="en" />);
+    await waitFor(() =>
+      expect(checkbox(messages.en.enabledLabel).checked).toBe(true),
+    );
+
+    const field = spinbutton(messages.en.openDelayLabel);
+    expect(field.value).toBe("0");
+    expect(field.value).toBe(String(DEFAULT_SETTINGS.openDelay));
+    expect(screen.getByText(messages.en.openDelayLabel)).toBeTruthy();
+    expect(screen.getByText(messages.en.openDelayDescription)).toBeTruthy();
+
+    fireEvent.change(field, { target: { value: "300" } });
+    await waitFor(() => expect(storedSettings().openDelay).toBe(300));
+    expect(field.value).toBe("300");
+  });
+
+  it("shows the range error for 1001 and clamps to 1000 on blur", async () => {
+    render(<App locale="en" />);
+    await waitFor(() =>
+      expect(checkbox(messages.en.enabledLabel).checked).toBe(true),
+    );
+
+    const field = spinbutton(messages.en.openDelayLabel);
+    fireEvent.change(field, { target: { value: "1001" } });
+    expect(field.getAttribute("aria-invalid")).toBe("true");
+    expect(screen.getByRole("alert").textContent).toBe(
+      messages.en.openDelayRangeError,
+    );
+    // out-of-range drafts do not persist until commit, like hideDelay
+    expect(storedSettings().openDelay).toBe(DEFAULT_SETTINGS.openDelay);
+
+    fireEvent.blur(field);
+    await waitFor(() => expect(storedSettings().openDelay).toBe(1000));
+    expect(field.value).toBe("1000");
+    expect(field.getAttribute("aria-invalid")).toBeNull();
+  });
+
+  it("reset returns openDelay to 0 and master-off disables the field", async () => {
+    const user = userEvent.setup();
+    render(<App locale="en" />);
+    await waitFor(() =>
+      expect(checkbox(messages.en.enabledLabel).checked).toBe(true),
+    );
+
+    const field = spinbutton(messages.en.openDelayLabel);
+    fireEvent.change(field, { target: { value: "300" } });
+    await waitFor(() => expect(storedSettings().openDelay).toBe(300));
+
+    await user.click(
+      screen.getByRole("button", { name: new RegExp(messages.en.resetDefaults) }),
+    );
+    await waitFor(() => expect(storedSettings().openDelay).toBe(0));
+    expect(field.value).toBe("0");
+    expect(storedSettings()).toEqual(DEFAULT_SETTINGS);
+
+    await user.click(checkbox(messages.en.enabledLabel));
+    await waitFor(() => expect(storedSettings().enabled).toBe(false));
+    expect(spinbutton(messages.en.openDelayLabel).disabled).toBe(true);
+    expect(
+      spinbutton(messages.en.openDelayLabel).getAttribute("aria-describedby") ?? "",
+    ).toContain("disabled-copy");
+  });
+});

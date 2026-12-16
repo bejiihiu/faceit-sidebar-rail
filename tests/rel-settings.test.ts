@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   DEFAULT_SETTINGS,
   HIDE_DELAY_RANGE,
+  OPEN_DELAY_RANGE,
   SETTINGS_KEY,
   SETTINGS_VERSION,
   coerceSettings,
@@ -18,8 +19,15 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-// v2 added side; the key list grows with the schema on purpose
-const RESULT_KEYS = ["version", "enabled", "hint", "hideDelay", "side"].sort();
+// v2 added side, v3 added openDelay; the key list grows with the schema on purpose
+const RESULT_KEYS = [
+  "version",
+  "enabled",
+  "hint",
+  "hideDelay",
+  "openDelay",
+  "side",
+].sort();
 
 function expectSafeSettings(value: unknown): Settings {
   const result = coerceSettings(value);
@@ -32,6 +40,9 @@ function expectSafeSettings(value: unknown): Settings {
   expect(Number.isInteger(result.hideDelay)).toBe(true);
   expect(result.hideDelay).toBeGreaterThanOrEqual(HIDE_DELAY_RANGE.min);
   expect(result.hideDelay).toBeLessThanOrEqual(HIDE_DELAY_RANGE.max);
+  expect(Number.isInteger(result.openDelay)).toBe(true);
+  expect(result.openDelay).toBeGreaterThanOrEqual(OPEN_DELAY_RANGE.min);
+  expect(result.openDelay).toBeLessThanOrEqual(OPEN_DELAY_RANGE.max);
   return result;
 }
 

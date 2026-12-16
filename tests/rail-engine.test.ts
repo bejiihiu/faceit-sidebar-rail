@@ -17,6 +17,7 @@ import {
   RAIL_SHELL_ATTR,
   RAIL_WRAPPER_ATTR,
   clampHideDelay,
+  clampOpenDelay,
   createRailEngine,
   findRailParts,
   getOpenPopups,
@@ -1157,6 +1158,199 @@ describe("sidebar side setting (left/right)", () => {
     expect(engine.isOpen()).toBe(true);
     keyDown(fixture.button, "Escape");
     expect(engine.isOpen()).toBe(false);
+    engine.destroy();
+  });
+});
+
+describe("openDelay dwell", () => {
+  it("clamps openDelay to integer milliseconds in 0..1000", () => {
+    expect(clampOpenDelay(-1)).toBe(0);
+    expect(clampOpenDelay(0)).toBe(0);
+    expect(clampOpenDelay(300)).toBe(300);
+    expect(clampOpenDelay(1000)).toBe(1000);
+    expect(clampOpenDelay(1001)).toBe(1000);
+    expect(clampOpenDelay(Number.NaN)).toBe(0);
+  });
+
+  it("openDelay=0 keeps the old synchronous edge open", () => {
+    appendFixture();
+    const engine = mount({ enabled: true, openDelay: 0 });
+    pointerMove(document, 0);
+    expect(engine.isOpen()).toBe(true);
+    engine.destroy();
+  });
+
+  it("edge hover waits the full dwell: closed at 299ms, open at 300ms", () => {
+    appendFixture();
+    const engine = mount({ enabled: true, openDelay: 300 });
+
+    pointerMove(document, 0);
+    expect(engine.isOpen()).toBe(false);
+    vi.advanceTimersByTime(299);
+    expect(engine.isOpen()).toBe(false);
+    vi.advanceTimersByTime(1);
+    expect(engine.isOpen()).toBe(true);
+    engine.destroy();
+  });
+
+  it("leaving the edge before the deadline cancels the pending open for good", () => {
+    const fixture = appendFixture();
+    const engine = mount({ enabled: true, openDelay: 300 });
+
+    pointerMove(document, 0);
+    vi.advanceTimersByTime(100);
+    pointerMove(fixture.main, 600);
+    vi.advanceTimersByTime(1000);
+    expect(engine.isOpen()).toBe(false);
+    engine.destroy();
+  });
+
+  it("moves inside the edge zone do not restart the dwell", () => {
+    const fixture = appendFixture();
+    const engine = mount({ enabled: true, openDelay: 300 });
+
+    pointerMove(document, 0);
+    vi.advanceTimersByTime(200);
+    pointerMove(document, 4);
+    pointerMove(fixture.main, 2);
+    // 299ms after the first entry, not after the latest move inside
+    vi.advanceTimersByTime(99);
+    expect(engine.isOpen()).toBe(false);
+    vi.advanceTimersByTime(1);
+    expect(engine.isOpen()).toBe(true);
+    engine.destroy();
+  });
+
+  it("focusin into the sidebar bypasses a pending dwell instantly", () => {
+    const fixture = appendFixture();
+    const engine = mount({ enabled: true, openDelay: 300 });
+
+    pointerMove(document, 0);
+    expect(engine.isOpen()).toBe(false);
+    focusIn(fixture.button);
+    expect(engine.isOpen()).toBe(true);
+    vi.advanceTimersByTime(1000);
+    expect(engine.isOpen()).toBe(true);
+    engine.destroy();
+  });
+
+  it("hint click bypasses a pending dwell instantly", () => {
+    appendFixture();
+    const engine = mount({ enabled: true, hint: true, openDelay: 300 });
+
+    pointerMove(document, 0);
+    expect(engine.isOpen()).toBe(false);
+    clickHint(hintHost());
+    expect(engine.isOpen()).toBe(true);
+    engine.destroy();
+  });
+
+  it("disable during a pending dwell cancels it and leaks no timer", () => {
+    appendFixture();
+    const engine = mount({ enabled: true, openDelay: 300 });
+    const timersBeforeDwell = vi.getTimerCount();
+
+    pointerMove(document, 0);
+    expect(engine.isOpen()).toBe(false);
+    expect(vi.getTimerCount()).toBe(timersBeforeDwell + 1);
+
+    engine.setSettings(settings({ enabled: false, openDelay: 300 }));
+    expect(vi.getTimerCount()).toBe(timersBeforeDwell);
+    vi.advanceTimersByTime(1000);
+    expect(engine.isOpen()).toBe(false);
+    engine.destroy();
+  });
+
+  it("destroy during a pending dwell cancels it; later advancement never opens", () => {
+    appendFixture();
+    const engine = mount({ enabled: true, openDelay: 300 });
+    const timersBeforeDwell = vi.getTimerCount();
+
+    pointerMove(document, 0);
+    expect(engine.isOpen()).toBe(false);
+    expect(vi.getTimerCount()).toBe(timersBeforeDwell + 1);
+
+    engine.destroy();
+    expect(vi.getTimerCount()).toBe(timersBeforeDwell);
+    vi.advanceTimersByTime(5000);
+    expect(engine.isOpen()).toBe(false);
+  });
+
+  it("side flip during a pending dwell cancels it", () => {
+    appendFixture();
+    const engine = mount({ enabled: true, openDelay: 300, side: "left" });
+
+    pointerMove(document, 0);
+    expect(engine.isOpen()).toBe(false);
+
+    engine.setSettings(settings({ enabled: true, openDelay: 300, side: "right" }));
+    // no getTimerCount here: the flip mutates root attrs, which queues
+    // MutationObserver callbacks the fake clock also counts - the
+    // behavioural proof below is what matters (never opens)
+    vi.advanceTimersByTime(1000);
+    expect(engine.isOpen()).toBe(false);
+    engine.destroy();
+  });
+
+  it("route change during a pending dwell cancels it", () => {
+    appendFixture();
+    const engine = mount({ enabled: true, openDelay: 300 });
+    const timersBeforeDwell = vi.getTimerCount();
+
+    pointerMove(document, 0);
+    expect(engine.isOpen()).toBe(false);
+
+    try {
+      window.history.pushState({}, "", "/ru/open-delay-route");
+      window.dispatchEvent(new Event("popstate"));
+      expect(vi.getTimerCount()).toBe(timersBeforeDwell);
+      vi.advanceTimersByTime(1000);
+      expect(engine.isOpen()).toBe(false);
+    } finally {
+      window.history.pushState({}, "", "/");
+    }
+    engine.destroy();
+  });
+
+  it("right side mirrors the dwell on the right edge only", () => {
+    appendFixture();
+    const engine = mount({ enabled: true, openDelay: 300, side: "right" });
+
+    pointerMove(document, 0);
+    vi.advanceTimersByTime(1000);
+    expect(engine.isOpen()).toBe(false);
+
+    pointerMove(document, window.innerWidth - 4);
+    expect(engine.isOpen()).toBe(false);
+    vi.advanceTimersByTime(299);
+    expect(engine.isOpen()).toBe(false);
+    vi.advanceTimersByTime(1);
+    expect(engine.isOpen()).toBe(true);
+    engine.destroy();
+  });
+
+  it("coarse-pointer hint style widens the target to 44px while fine styles stay put", () => {
+    appendFixture();
+    const engine = mount({ enabled: true, hint: true });
+    const style =
+      hintHost()?.shadowRoot?.querySelector("style")?.textContent ?? "";
+
+    // fine-pointer baseline is untouched
+    expect(style).toContain("z-index: 989");
+    expect(style).toContain("width: 8px");
+    expect(style).toContain("height: 56px");
+    expect(style).toContain("left: 0");
+    expect(style).toContain("@media (prefers-reduced-motion: reduce)");
+
+    const coarseIndex = style.indexOf("@media (pointer: coarse)");
+    expect(coarseIndex).toBeGreaterThan(-1);
+    const coarse = style.slice(coarseIndex);
+    expect(coarse).toContain("44px");
+    expect(coarse).toContain("min-width: 44px");
+    expect(coarse).toContain("background: transparent");
+    expect(coarse).toContain(".hint::after");
+    expect(coarse).toContain("width: 4px");
+    expect(coarse).toContain("height: 48px");
     engine.destroy();
   });
 });

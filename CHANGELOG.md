@@ -2,6 +2,17 @@
 
 All notable changes to this project are documented here.
 
+## [1.3.0] - 2026-12-16
+
+### Added
+
+- Open delay setting (schema v3): choose how long the pointer must stay
+  at the edge before the rail opens (0–1000 ms, 0 opens instantly).
+  Existing settings migrate with `openDelay: 0`, so current behaviour is
+  unchanged until you opt in.
+- Larger touch target for the edge hint on coarse pointers: at least
+  44px wide with a transparent hit area around the same visible pill.
+
 ## [1.2.2] - 2026-12-13
 
 ### Fixed

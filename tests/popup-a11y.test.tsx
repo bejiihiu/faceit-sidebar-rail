@@ -88,7 +88,7 @@ describe("popup accessibility", () => {
     expect(delay.getAttribute("aria-describedby")).toContain("hide-delay-unit");
     expect(delay.getAttribute("inputmode")).toBe("numeric");
     expect(delay.getAttribute("autocomplete")).toBe("off");
-    expect(screen.getByText(messages.en.hideDelayUnit)).toBeTruthy();
+    expect(screen.getAllByText(messages.en.hideDelayUnit)).toHaveLength(2);
 
     delay.focus();
     await user.keyboard("{ArrowUp}");

@@ -128,11 +128,12 @@ clears the inside state gathered on the previous page. FACEIT dialog layer z-ind
 ## Schema reconciliation
 
 Owner-required user controls are **rail enabled** (`enabled`), **sidebar side** (`side`, schema v2),
-**edge hint shown** (`hint`), and **delay before closing** (`hideDelay`). `hint` was added. `railWidth` was removed because no rail
+**edge hint shown** (`hint`), **delay before opening** (`openDelay`, schema v3), and **delay before closing** (`hideDelay`). `hint` was added. `railWidth` was removed because no rail
 team contract reads it; FACEIT's current sidebar width is `224`, exposed as a fixed contract value,
 not a hidden user setting. Malformed fields fall back independently. Legacy `railWidth` values are
-ignored. `version` is `2`; the registered v1 -> v2 migration stamps `side: "left"` losslessly, and
-ordered `migrations`, `migrateSettings`, `coerceSettings`, and `updateSettings` remain the path for
+ignored. `version` is `3`; the registered v1 -> v2 migration stamps `side: "left"` losslessly, and
+the v2 -> v3 migration stamps `openDelay: 0` (v2 opened instantly, so existing users keep instant
+opening until they choose a dwell). Ordered `migrations`, `migrateSettings`, `coerceSettings`, and `updateSettings` remain the path for
 future schema changes.
 
 ## Explicit boundaries

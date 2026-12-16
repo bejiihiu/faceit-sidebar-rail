@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import {
   DEFAULT_SETTINGS,
   HIDE_DELAY_RANGE,
+  OPEN_DELAY_RANGE,
   getSettings,
   onSettingsChanged,
   updateSettings,
@@ -89,6 +90,7 @@ export function App({ locale }: AppProps): React.JSX.Element {
       enabled: DEFAULT_SETTINGS.enabled,
       hint: DEFAULT_SETTINGS.hint,
       hideDelay: DEFAULT_SETTINGS.hideDelay,
+      openDelay: DEFAULT_SETTINGS.openDelay,
       side: DEFAULT_SETTINGS.side,
     };
 
@@ -195,6 +197,25 @@ export function App({ locale }: AppProps): React.JSX.Element {
               step={50}
               unit={t("hideDelayUnit")}
               value={settings.hideDelay}
+            />
+
+            <NumberField
+              additionalDescribedBy={disabledCopyId}
+              ariaLabel={t("openDelayLabel")}
+              description={t("openDelayDescription")}
+              disabled={railDisabled}
+              errorMessage={t("openDelayRangeError")}
+              id="open-delay"
+              label={t("openDelayLabel")}
+              max={OPEN_DELAY_RANGE.max}
+              min={OPEN_DELAY_RANGE.min}
+              name="openDelay"
+              onValueChange={(openDelay) => {
+                void persist({ openDelay });
+              }}
+              step={50}
+              unit={t("hideDelayUnit")}
+              value={settings.openDelay}
             />
           </div>
         </Card>

@@ -22,6 +22,10 @@ const en = {
     "How long the rail stays open after the pointer leaves.",
   hideDelayUnit: "ms",
   hideDelayRangeError: "Enter a value from 0 to 2000.",
+  openDelayLabel: "Delay before opening",
+  openDelayDescription:
+    "How long the pointer must stay at the edge before the rail opens. 0 opens instantly.",
+  openDelayRangeError: "Enter a value from 0 to 1000.",
   disabledCopy: "Turn on the rail to change these settings.",
   hintAriaLabel: "Open FACEIT sidebar",
   resetDefaults: "Reset to defaults",
@@ -54,6 +58,10 @@ export const messages: Record<Locale, Record<MessageKey, string>> = {
       "Сколько панель остаётся открытой после ухода указателя.",
     hideDelayUnit: "мс",
     hideDelayRangeError: "Введите значение от 0 до 2000.",
+    openDelayLabel: "Задержка перед открытием",
+    openDelayDescription:
+      "Сколько указатель должен находиться у края, прежде чем панель откроется. 0 — сразу.",
+    openDelayRangeError: "Введите значение от 0 до 1000.",
     disabledCopy: "Включите панель, чтобы изменить эти настройки.",
     hintAriaLabel: "Открыть боковую панель FACEIT",
     resetDefaults: "Восстановить значения по умолчанию",

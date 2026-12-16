@@ -10,7 +10,11 @@ import {
   RAIL_WIDTH_VAR,
 } from "../shared/rail";
 import { clampInt } from "../shared/clamp";
-import { HIDE_DELAY_RANGE, type Settings } from "../shared/settings";
+import {
+  HIDE_DELAY_RANGE,
+  OPEN_DELAY_RANGE,
+  type Settings,
+} from "../shared/settings";
 import { detectLocale, translate } from "../popup/i18n";
 
 /** Extension-owned attributes. Shipped FACEIT attributes are never rewritten. */
@@ -43,7 +47,9 @@ const FRIENDS_TRAY_SELECTOR = '[data-dialog-type="TRAY"][role="dialog"]';
 
 // hit area is deliberately close to the visible pill: an 8x56 host around
 // a 4x48 pill, so the invisible strip only overhangs the pill by 2px on
-// each side and 4px top/bottom instead of swallowing a wide edge strip
+// each side and 4px top/bottom instead of swallowing a wide edge strip.
+// coarse pointers flip that around: a 44px transparent target, pill painted
+// by ::after so fingers get something tappable without a fat visible blob
 function hintStyle(side: string): string {
   return `
 :host {
@@ -73,6 +79,35 @@ function hintStyle(side: string): string {
 .hint:focus-visible {
   outline: 2px solid var(--rail-accent, #ff5b00);
   outline-offset: 2px;
+}
+@media (pointer: coarse) {
+  :host {
+    width: 44px;
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .hint {
+    position: relative;
+    width: 44px;
+    min-width: 44px;
+    height: 56px;
+    min-height: 44px;
+    margin: 0 auto;
+    background: transparent;
+    box-shadow: none;
+  }
+  .hint::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 4px;
+    height: 48px;
+    transform: translate(-50%, -50%);
+    border-radius: 999px;
+    background: var(--rail-accent, #ff5b00);
+    box-shadow: 0 0 0 1px var(--rail-accent-wash, rgba(255, 91, 0, 0.14));
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   :host { transition: none; }
@@ -130,6 +165,11 @@ function restoreOwnedAttr(el: Element, name: string): void {
 // non-finite input falls back to the minimum here (settings use the default)
 export function clampHideDelay(value: number): number {
   return clampInt(value, HIDE_DELAY_RANGE, HIDE_DELAY_RANGE.min);
+}
+
+// same deal for the open dwell: junk falls back to opening instantly
+export function clampOpenDelay(value: number): number {
+  return clampInt(value, OPEN_DELAY_RANGE, OPEN_DELAY_RANGE.min);
 }
 
 function asHtmlElement(value: Element | null): HTMLElement | null {
@@ -291,10 +331,11 @@ export function createRailEngine(
   win: Window | null = rootDocument.defaultView,
 ): RailEngine {
   let settings: Settings = {
-    version: 2,
+    version: 3,
     enabled: false,
     hint: false,
     hideDelay: 250,
+    openDelay: 0,
     side: "left",
   };
   let hintStyleElement: HTMLStyleElement | null = null;
@@ -320,6 +361,7 @@ export function createRailEngine(
   let focusInside = false;
   let lastPointerTarget: EventTarget | null = null;
   let closeTimer: number | null = null;
+  let pendingOpenTimer: number | null = null;
   let listenersAttached = false;
   let observer: MutationObserver | null = null;
   let observerObserving = false;
@@ -386,6 +428,13 @@ export function createRailEngine(
     }
   }
 
+  function cancelPendingOpen(): void {
+    if (pendingOpenTimer !== null) {
+      win?.clearTimeout(pendingOpenTimer);
+      pendingOpenTimer = null;
+    }
+  }
+
   function renderOpen(): void {
     hintButton?.setAttribute("aria-expanded", open ? "true" : "false");
     if (!currentWrapper) return;
@@ -406,15 +455,44 @@ export function createRailEngine(
     if (!currentWrapper || !currentSidebar) return;
 
     cancelClose();
+    // actually opening makes any dwell timer moot - this is also the
+    // bypass path for focus/hint opens, which must not wait out openDelay
+    cancelPendingOpen();
     open = true;
     renderOpen();
   }
 
   function closeRail(): void {
     cancelClose();
+    cancelPendingOpen();
     open = false;
     manualOpen = false;
     renderOpen();
+  }
+
+  // edge hover with a dwell: the timer starts once when the pointer enters
+  // the edge zone and later moves inside the zone do not restart it, or a
+  // slow crawl along the edge would put opening off forever. Leaving the
+  // zone cancels via the pointermove/window-exit paths, and the fire-time
+  // recheck keeps a stale timer from opening the rail on its own.
+  function schedulePendingOpen(): void {
+    if (destroyed || !settings.enabled || open) return;
+    const openDelay = clampOpenDelay(settings.openDelay);
+    if (openDelay === 0) {
+      openRail();
+      return;
+    }
+    if (pendingOpenTimer !== null) return;
+    if (!win) {
+      openRail();
+      return;
+    }
+    pendingOpenTimer = win.setTimeout(() => {
+      pendingOpenTimer = null;
+      if (destroyed || !settings.enabled || open || !canHover) return;
+      if (!pointerInside) return;
+      openRail();
+    }, openDelay);
   }
 
   function isInsideCurrent(): boolean {
@@ -464,6 +542,9 @@ export function createRailEngine(
     }
     if (href === lastHref) return;
     lastHref = href;
+    // a pending dwell belongs to the previous page - kill it even though
+    // the rail is closed here and the open-rail path below would bail
+    cancelPendingOpen();
     if (!settings.enabled || destroyed || !open) return;
     focusInside = false;
     manualOpen = false;
@@ -618,6 +699,8 @@ export function createRailEngine(
 
   function onHintClick(): void {
     if (!settings.enabled || destroyed) return;
+    // a click is explicit intent - never make it wait out the open dwell
+    cancelPendingOpen();
     // toggle: a touch-opened rail has no hover-leave path, so the hint
     // itself has to be able to close it again
     if (open) {
@@ -726,13 +809,19 @@ export function createRailEngine(
     if (!open && !atEdge) {
       pointerInside = eventInside(event, insideRoots(), []);
       if (pointerInside) openRail();
+      else cancelPendingOpen();
       return;
     }
 
     pointerInside = atEdge || eventInsideUnion(event);
 
-    if (pointerInside) openRail();
-    else if (open) {
+    if (pointerInside && open) openRail();
+    // closed + at the edge is the dwell path; with openDelay 0 this is
+    // just the old synchronous openRail, byte for byte
+    else if (pointerInside) schedulePendingOpen();
+    else cancelPendingOpen();
+
+    if (!pointerInside && open) {
       // a real mouse leave ends any hint-opened/manual state, so the
       // normal hideDelay timing takes over again on desktop
       manualOpen = false;
@@ -780,7 +869,15 @@ export function createRailEngine(
   }
 
   function onWindowExit(): void {
-    if (!settings.enabled || destroyed || !open) return;
+    if (!settings.enabled || destroyed) return;
+    // leaving the window also leaves the edge zone, so a pending dwell
+    // dies here too instead of opening a rail nobody is hovering
+    cancelPendingOpen();
+    if (!open) {
+      pointerInside = false;
+      lastPointerTarget = null;
+      return;
+    }
     // pointer/focus state below describes a pointer that has left the
     // window - clear the pointer half first, otherwise scheduleClose's
     // inside-current recheck would see the stale inside target and
@@ -802,8 +899,12 @@ export function createRailEngine(
       (el): el is HTMLElement => el !== null,
     );
     focusInside = eventInside(event, focusRoots, []);
-    if (eventInsideSidebar(event)) openRail();
-    else if (focusInside) cancelClose();
+    // keyboard focus into the sidebar is explicit - no dwell, cancel any
+    // pending edge-open timer and open right away (openRail cancels too)
+    if (eventInsideSidebar(event)) {
+      cancelPendingOpen();
+      openRail();
+    } else if (focusInside) cancelClose();
   }
 
   function onFocusOut(event: FocusEvent): void {
@@ -916,6 +1017,7 @@ export function createRailEngine(
 
   function disable(): void {
     cancelClose();
+    cancelPendingOpen();
     open = false;
     manualOpen = false;
     pointerInside = false;
@@ -935,6 +1037,7 @@ export function createRailEngine(
       settings = {
         ...nextSettings,
         hideDelay: clampHideDelay(nextSettings.hideDelay),
+        openDelay: clampOpenDelay(nextSettings.openDelay),
         side: nextSettings.side === RAIL_SIDE_RIGHT ? RAIL_SIDE_RIGHT : RAIL_SIDE_LEFT,
       };
 
@@ -949,12 +1052,16 @@ export function createRailEngine(
       renderHint();
 
       // a side flip moves the wrapper to the other viewport edge; close
-      // cleanly instead of leaving it half-open on the wrong side
-      if (settings.side !== previousSide && open) {
-        closeRail();
-        pointerInside = false;
-        focusInside = false;
-        lastPointerTarget = null;
+      // cleanly instead of leaving it half-open on the wrong side, and
+      // kill any pending dwell aimed at the old edge even while closed
+      if (settings.side !== previousSide) {
+        cancelPendingOpen();
+        if (open) {
+          closeRail();
+          pointerInside = false;
+          focusInside = false;
+          lastPointerTarget = null;
+        }
       }
 
       if (wasPendingClose) scheduleClose();
@@ -967,6 +1074,7 @@ export function createRailEngine(
     destroy(): void {
       if (destroyed) return;
       cancelClose();
+      cancelPendingOpen();
       open = false;
       manualOpen = false;
       pointerInside = false;
